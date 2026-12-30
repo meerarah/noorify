@@ -26,7 +26,13 @@ pub struct SedekahRow {
     id: i64,
     date: String,
     amount: String,
-    recipient: String,
+}
+
+pub struct SedekahWeekBar {
+    label: &'static str,
+    amount_label: String,
+    count: usize,
+    height_pct: i64,
 }
 
 pub struct SunatSurah {
@@ -59,6 +65,10 @@ pub struct IbadahPanel {
     diary_notes: String,
     diary_saved: bool,
     sunat_surahs: Vec<SunatSurah>,
+    sedekah_month_label: String,
+    sedekah_month_rm: String,
+    sedekah_month_count: usize,
+    sedekah_bars: Vec<SedekahWeekBar>,
     sedekah_list: Vec<SedekahRow>,
 }
 
@@ -99,7 +109,6 @@ pub struct DiaryForm {
 #[derive(Deserialize)]
 pub struct SedekahForm {
     amount: f64,
-    recipient: String,
 }
 
 fn clean_tab(t: Option<&str>) -> String {
@@ -165,6 +174,41 @@ async fn build_panel(
     let diary = db::get_quran_diary(&state.pool, diary_day).await?;
 
     let sedekah = db::all_sedekah(&state.pool).await?;
+    let month_prefix = today.format("%Y-%m").to_string();
+    let mut week_rm = [0.0_f64; 4];
+    let mut week_cnt = [0_usize; 4];
+    let mut month_sum = 0.0_f64;
+    let mut month_cnt = 0_usize;
+
+    for s in &sedekah {
+        if s.date.starts_with(&month_prefix) {
+            month_sum += s.amount;
+            month_cnt += 1;
+            if let Ok(d) = s.date.parse::<NaiveDate>() {
+                let idx = ((d.day().saturating_sub(1)) / 7).min(3) as usize;
+                week_rm[idx] += s.amount;
+                week_cnt[idx] += 1;
+            }
+        }
+    }
+    let max_week = week_rm.iter().copied().fold(0.0_f64, f64::max);
+    let week_labels = ["W1 (1–7)", "W2 (8–14)", "W3 (15–21)", "W4 (22–31)"];
+    let sedekah_bars: Vec<SedekahWeekBar> = (0..4)
+        .map(|i| {
+            let pct = if max_week > 0.0 {
+                ((week_rm[i] / max_week) * 100.0).round() as i64
+            } else {
+                0
+            };
+            SedekahWeekBar {
+                label: week_labels[i],
+                amount_label: format!("RM {:.0}", week_rm[i]),
+                count: week_cnt[i],
+                height_pct: pct,
+            }
+        })
+        .collect();
+
     let sedekah_sum: f64 = sedekah.iter().map(|s| s.amount).sum();
     let sedekah_list = sedekah
         .into_iter()
@@ -172,8 +216,7 @@ async fn build_panel(
         .map(|s| SedekahRow {
             id: s.id,
             date: s.date,
-            amount: format!("RM {:.0}", s.amount),
-            recipient: s.recipient,
+            amount: format!("RM {:.2}", s.amount),
         })
         .collect();
 
@@ -202,6 +245,10 @@ async fn build_panel(
         diary_notes: diary.notes,
         diary_saved,
         sunat_surahs: surah_sunat_for(diary_day),
+        sedekah_month_label: today.format("%B %Y").to_string(),
+        sedekah_month_rm: format!("RM {:.2}", month_sum),
+        sedekah_month_count: month_cnt,
+        sedekah_bars,
         sedekah_list,
     })
 }
@@ -277,10 +324,9 @@ pub async fn sedekah_add(
     State(state): State<AppState>,
     Form(f): Form<SedekahForm>,
 ) -> Result<Html<String>, AppError> {
-    let recipient = f.recipient.trim();
     let today = Local::now().date_naive();
-    if f.amount > 0.0 && !recipient.is_empty() {
-        db::add_sedekah(&state.pool, today, f.amount, recipient, "").await?;
+    if f.amount > 0.0 {
+        db::add_sedekah(&state.pool, today, f.amount, "Sedekah", "").await?;
     }
     Ok(Html(build_panel(&state, "sedekah", "subhanallah", today, false).await?.render()?))
 }

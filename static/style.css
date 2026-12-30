@@ -344,3 +344,16 @@ textarea { resize: vertical; }
 .puasa-strip { justify-content: space-between; align-items: center; padding: .75rem 1.25rem; }
 .puasa-metrics { display: flex; gap: 1.75rem; flex-wrap: wrap; }
 .puasa-cat { width: 64px; height: 64px; object-fit: contain; border-radius: var(--r-sm); flex-shrink: 0; }
+
+/* ---------- Sedekah Monthly Bar Chart ---------- */
+.sedekah-chart { display: grid; grid-template-columns: repeat(4, 1fr); gap: .75rem; align-items: end; padding-top: .5rem; }
+.bar-col { display: grid; justify-items: center; gap: .3rem; }
+.bar-val { font-size: .76rem; font-weight: 600; color: var(--fg); }
+.bar-track {
+  width: 100%; max-width: 48px; height: 110px; border-radius: var(--r-sm);
+  background: var(--petal); border: 1px solid var(--border);
+  display: flex; align-items: flex-end; overflow: hidden;
+}
+.bar-fill { width: 100%; background: var(--vintage); border-radius: var(--r-sm) var(--r-sm) 0 0; min-height: 2px; transition: height .25s ease; }
+.bar-lbl { font-size: .72rem; font-weight: 600; color: var(--muted); }
+.bar-cnt { font-size: .7rem; color: var(--accent); font-weight: 600; }

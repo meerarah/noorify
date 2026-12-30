@@ -161,23 +161,55 @@
   </section>
 
   {% else %}
+  <!-- Monthly Sedekah Summary & Visualization Chart -->
+  <section class="card stack">
+    <div class="row">
+      <div>
+        <p class="muted">{{ sedekah_month_label }}</p>
+        <p class="hero-name" style="color:var(--fg)">{{ sedekah_month_rm }}</p>
+      </div>
+      <span class="badge">{{ sedekah_month_count }} kali</span>
+    </div>
+
+    <div class="sedekah-chart" aria-label="Weekly sedekah chart">
+      {% for b in sedekah_bars %}
+      <div class="bar-col">
+        <span class="bar-val">{{ b.amount_label }}</span>
+        <div class="bar-track">
+          <div class="bar-fill" style="height: {{ b.height_pct }}%"></div>
+        </div>
+        <span class="bar-lbl">{{ b.label }}</span>
+        <span class="bar-cnt">{{ b.count }}x</span>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <!-- General Sedekah Quick Log + Custom Amount -->
   <section class="card stack">
     <div class="stack-sm">
-      <p class="muted">Quick log (one tap)</p>
+      <p class="muted">Quick log</p>
       <div class="chips">
-        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 5, "recipient": "Masjid"}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 5 Masjid</button>
-        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 10, "recipient": "Masjid"}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 10 Masjid</button>
-        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 20, "recipient": "Charity"}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 20 Charity</button>
-        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 50, "recipient": "Family"}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 50 Family</button>
+        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 1}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 1</button>
+        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 5}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 5</button>
+        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 10}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 10</button>
+        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 20}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 20</button>
+        <button class="chip" hx-post="/ibadah/sedekah" hx-vals='{"amount": 50}' hx-target="#ibadah-panel" hx-swap="outerHTML">+ RM 50</button>
       </div>
     </div>
+
+    <form class="chips" style="align-items:center" hx-post="/ibadah/sedekah" hx-target="#ibadah-panel" hx-swap="outerHTML">
+      <span class="muted">RM</span>
+      <input type="number" name="amount" step="0.50" min="0.50" placeholder="Other amount" style="width:8.5rem" required>
+      <button type="submit" class="btn-primary">Add</button>
+    </form>
 
     {% if !sedekah_list.is_empty() %}
     <ul class="list">
       {% for s in sedekah_list %}
       <li>
         <div>
-          <p class="name">{{ s.recipient }} · {{ s.amount }}</p>
+          <p class="name">{{ s.amount }}</p>
           <p class="muted">{{ s.date }}</p>
         </div>
         <button class="link-danger"
