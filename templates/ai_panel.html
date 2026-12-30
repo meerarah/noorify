@@ -1,0 +1,55 @@
+<div id="ai-panel" class="stack">
+  <section class="card stack-sm">
+    <div class="card-head">
+      <div>
+        <h2>Fiqh Assistant &amp; Quick Log</h2>
+        <p class="muted">Ask Syafi'i fiqh questions (with sources) or type a log in plain English/BM.</p>
+      </div>
+      <span class="badge">{{ mode_label }}</span>
+    </div>
+
+    {% if messages.is_empty() %}
+    <div class="stack-sm">
+      <p class="muted">Try asking:</p>
+      <div class="chips">
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Do I need to replace solat missed during my period?"}' hx-target="#ai-panel" hx-swap="outerHTML">Qada' solat during haid?</button>
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "My bleeding has lasted 17 days, what should I do?"}' hx-target="#ai-panel" hx-swap="outerHTML">Bleeding &gt;15 days?</button>
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Period ended after Subuh in Ramadan, can I fast?"}' hx-target="#ai-panel" hx-swap="outerHTML">Ended after Subuh?</button>
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Can I combine qada puasa with Monday Thursday sunnah fast?"}' hx-target="#ai-panel" hx-swap="outerHTML">Combine qada' &amp; sunnah?</button>
+      </div>
+      <p class="muted">Or try plain-language logging:</p>
+      <div class="chips">
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "done subuh"}' hx-target="#ai-panel" hx-swap="outerHTML">“done subuh”</button>
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "period started today, cramps"}' hx-target="#ai-panel" hx-swap="outerHTML">“period started today, cramps”</button>
+        <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "qada puasa done"}' hx-target="#ai-panel" hx-swap="outerHTML">“qada puasa done”</button>
+      </div>
+    </div>
+    {% else %}
+    <div class="chat-list">
+      {% for m in messages %}
+      <div class="bubble {{ m.role }}">
+        <p class="msg-text">{{ m.message }}</p>
+        {% if !m.citations.is_empty() %}
+        <div class="citations">
+          <p class="cit-title">Sources:</p>
+          <ul>
+            {% for c in m.citations %}
+            <li>{{ c }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    <button class="link-danger" hx-post="/ai/clear" hx-target="#ai-panel" hx-swap="outerHTML">Clear chat</button>
+    {% endif %}
+
+    <form class="chat-form" hx-post="/ai/ask" hx-target="#ai-panel" hx-swap="outerHTML">
+      <input type="text" name="message" placeholder="Ask a fiqh question or type e.g. 'done zohor'…" required autocomplete="off">
+      <button type="submit" class="btn-primary">Send</button>
+    </form>
+
+    <p class="hint">⚠️ {{ disclaimer }}</p>
+  </section>
+</div>

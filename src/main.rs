@@ -1,9 +1,12 @@
+mod ai;
+mod assistant;
 mod cycle;
 mod db;
 mod fasting;
 mod period;
 mod prayer;
 mod puasa;
+mod rag;
 mod routes;
 mod settings;
 
@@ -56,6 +59,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/period/{id}/notes", post(period::save_notes))
         .route("/period/add", post(period::add_custom))
         .route("/period/{id}/delete", post(period::delete_entry))
+        .route("/ai", get(assistant::page))
+        .route("/ai/ask", post(assistant::ask))
+        .route("/ai/clear", post(assistant::clear))
         .route("/settings", get(settings::page))
         .route("/settings/period", post(settings::toggle_period))
         .nest_service("/static", ServeDir::new("static"))

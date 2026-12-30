@@ -105,3 +105,16 @@ input, select { width: 100%; padding: .5rem .65rem; border-radius: .75rem; borde
   font-weight: 600; cursor: pointer; justify-self: start; }
 .btn-primary:hover { filter: brightness(1.06); }
 .bottom-nav { gap: 1.5rem; }
+
+/* ---------- AI Assistant ---------- */
+.chat-list { display: grid; gap: .65rem; max-height: 52vh; overflow-y: auto; padding-right: .25rem; }
+.bubble { border-radius: 1.1rem; padding: .7rem .9rem; font-size: .9rem; max-width: 92%; }
+.bubble.user { background: var(--teal); color: #fff; justify-self: end; }
+.bubble.assistant { background: var(--bg); border: 1px solid var(--border); justify-self: start; }
+.bubble.action { background: rgba(13,148,136,.12); border: 1px solid rgba(13,148,136,.35); justify-self: start; font-weight: 500; }
+.msg-text { white-space: pre-line; }
+.citations { margin-top: .55rem; padding-top: .45rem; border-top: 1px solid var(--border); font-size: .75rem; color: var(--muted); }
+.cit-title { font-weight: 600; margin-bottom: .2rem; }
+.citations ul { padding-left: 1rem; display: grid; gap: .15rem; }
+.chat-form { display: flex; gap: .5rem; margin-top: .4rem; }
+.chat-form input { flex: 1; }

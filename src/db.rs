@@ -46,6 +46,64 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS chat_log (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            role      TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'action')),
+            message   TEXT NOT NULL,
+            citations TEXT NOT NULL DEFAULT ''
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- AI Chat ----------
+
+pub struct ChatMessage {
+    pub role: String,
+    pub message: String,
+    pub citations: Vec<String>,
+}
+
+pub async fn all_chat(pool: &SqlitePool) -> Result<Vec<ChatMessage>> {
+    let rows: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT role, message, citations FROM chat_log ORDER BY id ASC")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(role, message, cit)| ChatMessage {
+            role,
+            message,
+            citations: cit
+                .lines()
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+                .map(String::from)
+                .collect(),
+        })
+        .collect())
+}
+
+pub async fn add_chat(
+    pool: &SqlitePool,
+    role: &str,
+    message: &str,
+    citations: &[String],
+) -> Result<()> {
+    sqlx::query("INSERT INTO chat_log (role, message, citations) VALUES (?, ?, ?)")
+        .bind(role)
+        .bind(message)
+        .bind(citations.join("\n"))
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn clear_chat(pool: &SqlitePool) -> Result<()> {
+    sqlx::query("DELETE FROM chat_log").execute(pool).await?;
     Ok(())
 }
 
