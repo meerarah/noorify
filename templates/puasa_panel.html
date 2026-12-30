@@ -137,24 +137,73 @@
   {% endif %}
 
   {% else if tab == "qada_puasa" %}
-  <section class="card stack">
+  <section class="card stack-sm">
+    <div class="cal-nav">
+      <button class="nav-btn" aria-label="Previous Ramadan"
+              hx-get="/puasa/panel?tab=qada_puasa&ramadan={{ prev_ramadan }}"
+              hx-target="#puasa-panel" hx-swap="outerHTML">‹</button>
+      <div style="text-align:center">
+        <h2>Ramadan {{ ramadan_year }} H</h2>
+        <p class="muted">{{ ramadan_span }}</p>
+      </div>
+      <button class="nav-btn" aria-label="Next Ramadan"
+              hx-get="/puasa/panel?tab=qada_puasa&ramadan={{ next_ramadan }}"
+              hx-target="#puasa-panel" hx-swap="outerHTML">›</button>
+    </div>
+
+    <div class="calendar">
+      <span class="wd">Mon</span><span class="wd">Tue</span><span class="wd">Wed</span><span class="wd">Thu</span>
+      <span class="wd">Fri</span><span class="wd">Sat</span><span class="wd">Sun</span>
+      {% for cell in ramadan_cells %}
+        {% if let Some(c) = cell %}
+          <button class="{{ c.classes }}"
+                  hx-post="/puasa/qada-puasa/day/{{ c.date }}?ramadan={{ ramadan_year }}"
+                  hx-target="#puasa-panel" hx-swap="outerHTML">
+            <span>{{ c.hijri_day }}</span>
+            <small class="ram-sub">{{ c.greg_label }}</small>
+          </button>
+        {% else %}
+          <span></span>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="legend">
+      <span><i class="dot haid"></i> Missed (tap to add/remove)</span>
+      <span><i class="dot fasted"></i> Replaced (ganti)</span>
+    </div>
+  </section>
+
+  <section class="card stack-sm">
     <div class="row">
       <div>
-        <p class="muted">Remaining to replace</p>
-        <p class="hero-name" style="color:var(--fg)">{{ remaining }} days</p>
+        <h2>Qada' Checklist</h2>
+        <p class="muted">{{ remaining }} remaining · {{ replaced }}/{{ owed }} replaced</p>
       </div>
-      <span class="badge">{{ replaced }} / {{ owed }} replaced</span>
+      <span class="badge">{{ qada_puasa_pct }}%</span>
     </div>
     <div class="progress-bar"><span style="width: {{ qada_puasa_pct }}%"></span></div>
-    <div class="chips">
-      <button class="btn-primary"
-              hx-post="/puasa/qada-puasa/today"
-              hx-target="#puasa-panel" hx-swap="outerHTML">Log 1 Qada' Fast today</button>
-      <button class="chip"
-              hx-get="/puasa/panel?tab=puasa&month={{ month }}"
-              hx-target="#puasa-panel" hx-swap="outerHTML">Open Puasa calendar</button>
-    </div>
-    <p class="hint">Ramadan days marked as Haid or Missed in the Puasa calendar are added here automatically.</p>
+
+    {% if qada_checklist.is_empty() %}
+      <p class="muted">Tap the Ramadan dates you missed above to generate your qada' checklist.</p>
+    {% else %}
+      <ul class="list">
+        {% for item in qada_checklist %}
+        <li>
+          <button class="check-row {% if item.replaced %}done{% endif %}"
+                  hx-post="/puasa/qada-puasa/tick/{{ item.date }}?ramadan={{ ramadan_year }}"
+                  hx-target="#puasa-panel" hx-swap="outerHTML">
+            <span class="check-box">{% if item.replaced %}✓{% endif %}</span>
+            <span>
+              <strong>Day {{ item.index }}</strong> · {{ item.date_label }}
+              <span class="muted">({{ item.hijri_label }})</span>
+            </span>
+          </button>
+          <span class="muted">{% if item.replaced %}Replaced{% else %}Owed{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    {% endif %}
   </section>
 
   {% else %}

@@ -82,6 +82,7 @@ pub struct FastEntry {
     pub status: FastStatus,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct QadaSummary {
     /// Ramadan days missed or excused
@@ -91,6 +92,7 @@ pub struct QadaSummary {
     pub remaining: usize,
 }
 
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn qada_puasa<'a>(entries: impl IntoIterator<Item = &'a FastEntry>) -> QadaSummary {
     let (mut owed, mut replaced) = (0, 0);
     for e in entries {
@@ -104,6 +106,7 @@ pub fn qada_puasa<'a>(entries: impl IntoIterator<Item = &'a FastEntry>) -> QadaS
 }
 
 /// Monday & Thursday are sunnah fasting days.
+#[cfg_attr(not(test), allow(dead_code))]
 pub fn is_mon_thu(d: NaiveDate) -> bool {
     matches!(d.weekday(), Weekday::Mon | Weekday::Thu)
 }

@@ -3,7 +3,7 @@
 
 use crate::{
     AppState, cycle, db,
-    fasting::{self, FastEntry, FastStatus, FastType},
+    fasting::{FastEntry, FastStatus},
     hijri::{self, DayFast, HijriDate},
     prayer::Prayer,
     routes::AppError,
@@ -46,6 +46,21 @@ pub struct MonthFastRow {
     logged: bool,
 }
 
+pub struct RamadanCell {
+    date: String,
+    greg_label: String, // e.g. "15 Mar"
+    hijri_day: u8,
+    classes: String,
+}
+
+pub struct QadaChecklistItem {
+    index: usize,
+    date: String,
+    date_label: String,
+    hijri_label: String,
+    replaced: bool,
+}
+
 #[derive(Template)]
 #[template(path = "puasa_panel.html")]
 pub struct PuasaPanel {
@@ -68,6 +83,12 @@ pub struct PuasaPanel {
     selected_in_period: bool,
     has_entry: bool,
     month_fasts: Vec<MonthFastRow>,
+    ramadan_year: i32,
+    prev_ramadan: i32,
+    next_ramadan: i32,
+    ramadan_span: String,
+    ramadan_cells: Vec<Option<RamadanCell>>,
+    qada_checklist: Vec<QadaChecklistItem>,
     qada_prayers: Vec<QadaPrayerRow>,
     missed_list: Vec<MissedPrayerItem>,
 }
@@ -85,6 +106,7 @@ pub struct ViewQuery {
     tab: Option<String>,   // "puasa" | "qada_puasa" | "qada_solat"
     month: Option<String>, // "YYYY-MM"
     day: Option<String>,   // "YYYY-MM-DD"
+    ramadan: Option<i32>,  // Hijri year e.g. 1447
 }
 
 #[derive(Deserialize)]
@@ -147,18 +169,63 @@ async fn build_panel(
     tab: &str,
     month: NaiveDate,
     selected: NaiveDate,
+    ramadan_year: i32,
 ) -> anyhow::Result<PuasaPanel> {
     let today = Local::now().date_naive();
     let next = month + Months::new(1);
     let last = next.pred_opt().unwrap();
 
     let h_map = hijri_month(state, month.year(), month.month()).await;
-    let summary = fasting::qada_puasa(&db::all_fasts(&state.pool).await?);
-    let qada_puasa_pct = if summary.owed == 0 {
+
+    // Qada' Puasa checklist (Ramadan-specific missed days)
+    let qada_days = db::all_qada_puasa_days(&state.pool).await?;
+    let qada_map: HashMap<NaiveDate, bool> = qada_days.iter().copied().collect();
+    let owed = qada_days.len();
+    let replaced = qada_days.iter().filter(|(_, r)| *r).count();
+    let remaining = owed.saturating_sub(replaced);
+    let qada_puasa_pct = if owed == 0 {
         100
     } else {
-        ((summary.replaced.min(summary.owed) as f64 / summary.owed as f64) * 100.0).round() as i64
+        ((replaced as f64 / owed as f64) * 100.0).round() as i64
     };
+
+    // Build Ramadan-only calendar for `ramadan_year`
+    let ram_days = hijri::ramadan_dates(ramadan_year);
+    let ramadan_span = match (ram_days.first(), ram_days.last()) {
+        (Some((s, _)), Some((e, _))) => format!("{} – {}", s.format("%-d %b"), e.format("%-d %b %Y")),
+        _ => String::new(),
+    };
+    let ram_blanks = ram_days
+        .first()
+        .map_or(0, |(d, _)| d.weekday().num_days_from_monday() as usize);
+    let mut ramadan_cells: Vec<Option<RamadanCell>> = (0..ram_blanks).map(|_| None).collect();
+    for &(d, h) in &ram_days {
+        let mut classes = String::from("day ram-day");
+        if let Some(&is_rep) = qada_map.get(&d) {
+            classes += if is_rep { " replaced-day" } else { " period-day" };
+        }
+        ramadan_cells.push(Some(RamadanCell {
+            date: d.to_string(),
+            greg_label: d.format("%-d/%-m").to_string(),
+            hijri_day: h.day,
+            classes,
+        }));
+    }
+
+    let qada_checklist: Vec<QadaChecklistItem> = qada_days
+        .iter()
+        .enumerate()
+        .map(|(i, &(d, rep))| {
+            let h = hijri::gregorian_to_hijri(d);
+            QadaChecklistItem {
+                index: i + 1,
+                date: d.to_string(),
+                date_label: d.format("%-d %b %Y").to_string(),
+                hijri_label: format!("{} {}", h.day, h.month_name()),
+                replaced: rep,
+            }
+        })
+        .collect();
 
     let entries = db::fasts_between(&state.pool, month, last).await?;
     let entry = db::fasts_between(&state.pool, selected, selected)
@@ -250,9 +317,9 @@ async fn build_panel(
 
     Ok(PuasaPanel {
         tab: tab.to_string(),
-        remaining: summary.remaining,
-        replaced: summary.replaced,
-        owed: summary.owed,
+        remaining,
+        replaced,
+        owed,
         qada_puasa_pct,
         total_qada_solat: db::total_qada_solat(&state.pool).await?,
         month: month.format("%Y-%m").to_string(),
@@ -268,12 +335,18 @@ async fn build_panel(
         selected_in_period,
         has_entry: entry.is_some(),
         month_fasts,
+        ramadan_year,
+        prev_ramadan: ramadan_year - 1,
+        next_ramadan: ramadan_year + 1,
+        ramadan_span,
+        ramadan_cells,
+        qada_checklist,
         qada_prayers,
         missed_list,
     })
 }
 
-fn resolve(q: &ViewQuery) -> (String, NaiveDate, NaiveDate) {
+fn resolve(q: &ViewQuery) -> (String, NaiveDate, NaiveDate, i32) {
     let today = Local::now().date_naive();
     let tab = clean_tab(q.tab.as_deref());
     let selected = q.day.as_deref().and_then(|d| d.parse().ok());
@@ -283,7 +356,8 @@ fn resolve(q: &ViewQuery) -> (String, NaiveDate, NaiveDate) {
     } else {
         month
     });
-    (tab, month, selected)
+    let ramadan_year = q.ramadan.unwrap_or_else(|| hijri::latest_ramadan_year(today));
+    (tab, month, selected, ramadan_year)
 }
 
 /// Full page: GET /puasa
@@ -291,9 +365,9 @@ pub async fn page(
     State(state): State<AppState>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
-    let (tab, month, selected) = resolve(&q);
+    let (tab, month, selected, ramadan_year) = resolve(&q);
     let period_enabled = db::period_enabled(&state.pool).await?;
-    let panel = build_panel(&state, &tab, month, selected).await?;
+    let panel = build_panel(&state, &tab, month, selected, ramadan_year).await?;
     Ok(Html(PuasaPage { nav: "puasa", period_enabled, panel }.render()?))
 }
 
@@ -302,8 +376,8 @@ pub async fn panel(
     State(state): State<AppState>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
-    let (tab, month, selected) = resolve(&q);
-    Ok(Html(build_panel(&state, &tab, month, selected).await?.render()?))
+    let (tab, month, selected, ramadan_year) = resolve(&q);
+    Ok(Html(build_panel(&state, &tab, month, selected, ramadan_year).await?.render()?))
 }
 
 /// htmx: POST /puasa/day/{date}
@@ -335,27 +409,50 @@ pub async fn update_day(
     };
     db::set_fast(&state.pool, date, new).await?;
 
-    let panel = build_panel(&state, "puasa", date.with_day(1).unwrap(), date).await?;
+    let today = Local::now().date_naive();
+    let ramadan_year = hijri::latest_ramadan_year(today);
+    let panel = build_panel(&state, "puasa", date.with_day(1).unwrap(), date, ramadan_year).await?;
     Ok(Html(panel.render()?).into_response())
 }
 
-/// htmx: POST /puasa/qada-puasa/today — 1-tap log today as a completed Qada' fast.
-pub async fn log_qada_puasa_today(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+/// htmx: POST /puasa/qada-puasa/day/{date} — tap a Ramadan day to add/remove it from Qada' checklist.
+pub async fn toggle_qada_puasa_day(
+    State(state): State<AppState>,
+    Path(date_str): Path<String>,
+    Query(q): Query<ViewQuery>,
+) -> Result<Response, AppError> {
+    let Ok(date) = date_str.parse::<NaiveDate>() else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    db::toggle_qada_puasa_day(&state.pool, date).await?;
     let today = Local::now().date_naive();
-    db::set_fast(
-        &state.pool,
-        today,
-        Some(FastEntry {
-            kind: FastType::Qada,
-            status: FastStatus::Fasted,
-        }),
-    )
-    .await?;
+    let ramadan_year = q.ramadan.unwrap_or_else(|| hijri::gregorian_to_hijri(date).year);
     Ok(Html(
-        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today)
+        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
-    ))
+    )
+    .into_response())
+}
+
+/// htmx: POST /puasa/qada-puasa/tick/{date} — tick/untick a checklist item as replaced (ganti).
+pub async fn tick_qada_puasa(
+    State(state): State<AppState>,
+    Path(date_str): Path<String>,
+    Query(q): Query<ViewQuery>,
+) -> Result<Response, AppError> {
+    let Ok(date) = date_str.parse::<NaiveDate>() else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    db::toggle_qada_puasa_replaced(&state.pool, date).await?;
+    let today = Local::now().date_naive();
+    let ramadan_year = q.ramadan.unwrap_or_else(|| hijri::latest_ramadan_year(today));
+    Ok(Html(
+        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
+            .await?
+            .render()?,
+    )
+    .into_response())
 }
 
 /// htmx: POST /puasa/qada-solat/{prayer} — adjust past qada' solat counter (+1 / -1).
@@ -370,8 +467,9 @@ pub async fn adjust_qada_solat(
     let delta = f.delta.clamp(-1, 1);
     db::adjust_qada_solat(&state.pool, p.slug(), delta).await?;
     let today = Local::now().date_naive();
+    let ramadan_year = hijri::latest_ramadan_year(today);
     Ok(Html(
-        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today)
+        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )
@@ -388,8 +486,9 @@ pub async fn replace_missed_prayer(
     };
     db::set_status(&state.pool, date, p.slug(), Some("done")).await?;
     let today = Local::now().date_naive();
+    let ramadan_year = hijri::latest_ramadan_year(today);
     Ok(Html(
-        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today)
+        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )

@@ -155,6 +155,36 @@ pub fn gregorian_to_hijri(date: NaiveDate) -> HijriDate {
     }
 }
 
+/// Most recent Ramadan Hijri year that has already started on or before `today`.
+pub fn latest_ramadan_year(today: NaiveDate) -> i32 {
+    let h = gregorian_to_hijri(today);
+    if h.month >= 9 { h.year } else { h.year - 1 }
+}
+
+/// All 29–30 Gregorian dates belonging to Ramadan of `hijri_year` (in chronological order).
+pub fn ramadan_dates(hijri_year: i32) -> Vec<(NaiveDate, HijriDate)> {
+    // Approximate Gregorian year: hijri_year * 0.97 + 622
+    let approx_year = ((hijri_year as f64) * 0.970224 + 621.57).round() as i32;
+    let start_scan = NaiveDate::from_ymd_opt(approx_year - 1, 1, 1).unwrap();
+    let end_scan = NaiveDate::from_ymd_opt(approx_year + 1, 12, 31).unwrap();
+
+    let mut out = Vec::new();
+    let mut d = start_scan;
+    while d <= end_scan {
+        let h = gregorian_to_hijri(d);
+        if h.year == hijri_year && h.month == 9 {
+            out.push((d, h));
+        } else if !out.is_empty() {
+            break;
+        }
+        d = match d.succ_opt() {
+            Some(next) => next,
+            None => break,
+        };
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -197,5 +227,13 @@ mod tests {
         assert_eq!(h.year, 1448);
         assert_eq!(h.month, 7); // Rejab
         assert!((18..=22).contains(&h.day));
+    }
+
+    #[test]
+    fn ramadan_dates_returns_29_or_30_days() {
+        let days = ramadan_dates(1447);
+        assert!((29..=30).contains(&days.len()));
+        assert!(days.iter().all(|(_, h)| h.year == 1447 && h.month == 9));
+        assert_eq!(latest_ramadan_year(g(2026, 12, 30)), 1447);
     }
 }

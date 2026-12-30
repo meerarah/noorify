@@ -253,3 +253,18 @@ input, select {
 .chat-form { display: flex; gap: .5rem; }
 .chat-form input { flex: 1; }
 .hint { font-size: .76rem; color: var(--muted); }
+
+/* ---------- Ramadan Qada' Calendar & Checklist ---------- */
+.ram-day { gap: 1px; }
+.ram-sub { font-size: .62rem; opacity: .75; font-weight: 400; line-height: 1; }
+.day.replaced-day { background: var(--vintage); color: #fff; font-weight: 600; }
+.check-row {
+  display: flex; align-items: center; gap: .65rem; background: none; border: none;
+  color: inherit; font: inherit; cursor: pointer; text-align: left; padding: 0;
+}
+.check-box {
+  width: 20px; height: 20px; border-radius: var(--r-sm); border: 1.5px solid var(--climbing);
+  display: inline-flex; align-items: center; justify-content: center; font-size: .78rem; font-weight: 700; flex-shrink: 0;
+}
+.check-row.done .check-box { background: var(--vintage); border-color: var(--vintage); color: #fff; }
+.check-row.done span:last-child { text-decoration: line-through; opacity: .65; }

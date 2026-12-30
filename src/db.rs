@@ -102,6 +102,56 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS qada_puasa_days (
+            date     TEXT PRIMARY KEY,
+            replaced INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- Qada' Puasa Checklist (Ramadan days) ----------
+
+pub async fn all_qada_puasa_days(pool: &SqlitePool) -> Result<Vec<(NaiveDate, bool)>> {
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("SELECT date, replaced FROM qada_puasa_days ORDER BY date ASC")
+            .fetch_all(pool)
+            .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(d, r)| Some((d.parse().ok()?, r != 0)))
+        .collect())
+}
+
+pub async fn toggle_qada_puasa_day(pool: &SqlitePool, date: NaiveDate) -> Result<()> {
+    let s = date.to_string();
+    let exists: Option<(String,)> =
+        sqlx::query_as("SELECT date FROM qada_puasa_days WHERE date = ?")
+            .bind(&s)
+            .fetch_optional(pool)
+            .await?;
+    if exists.is_some() {
+        sqlx::query("DELETE FROM qada_puasa_days WHERE date = ?")
+            .bind(&s)
+            .execute(pool)
+            .await?;
+    } else {
+        sqlx::query("INSERT INTO qada_puasa_days (date, replaced) VALUES (?, 0)")
+            .bind(&s)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
+pub async fn toggle_qada_puasa_replaced(pool: &SqlitePool, date: NaiveDate) -> Result<()> {
+    sqlx::query("UPDATE qada_puasa_days SET replaced = 1 - replaced WHERE date = ?")
+        .bind(date.to_string())
+        .execute(pool)
+        .await?;
     Ok(())
 }
 
@@ -311,7 +361,7 @@ pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {
 }
 
 pub async fn delete_all_data(pool: &SqlitePool) -> Result<()> {
-    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log", "qada_solat"] {
+    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log", "qada_solat", "qada_puasa_days"] {
         sqlx::query(&format!("DELETE FROM {table}")).execute(pool).await?;
     }
     Ok(())
@@ -435,14 +485,6 @@ pub async fn all_periods(pool: &SqlitePool) -> Result<Vec<PeriodRecord>> {
 
 fn to_entry(kind: &str, status: &str) -> Option<FastEntry> {
     Some(FastEntry { kind: kind.parse().ok()?, status: status.parse().ok()? })
-}
-
-/// All fast entries (used for the qada' summary).
-pub async fn all_fasts(pool: &SqlitePool) -> Result<Vec<FastEntry>> {
-    let rows: Vec<(String, String)> = sqlx::query_as("SELECT kind, status FROM fast_log")
-        .fetch_all(pool)
-        .await?;
-    Ok(rows.iter().filter_map(|(k, s)| to_entry(k, s)).collect())
 }
 
 /// Entries between two dates (inclusive), keyed by date.
