@@ -45,7 +45,6 @@ pub struct ForecastView {
     window: String,
     avg_cycle: String,
     avg_period: String,
-    cycles_analyzed: usize,
     model_name: &'static str,
     confidence: &'static str,
 }
@@ -149,7 +148,6 @@ async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<Perio
         ),
         avg_cycle: format!("{:.1}", f.avg_cycle_days),
         avg_period: format!("{:.1}", f.avg_period_days),
-        cycles_analyzed: f.cycles_analyzed,
         model_name: f.model_name,
         confidence: f.confidence,
     });

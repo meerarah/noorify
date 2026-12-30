@@ -2,7 +2,7 @@
 
 use crate::{
     AppState, cycle, db,
-    fasting::{self, FastEntry, FastStatus, FastType},
+    fasting::{self, FastEntry, FastStatus},
     routes::AppError,
 };
 use askama::Template;
@@ -21,12 +21,6 @@ pub struct Cell {
     dot: &'static str,
 }
 
-pub struct Choice {
-    slug: &'static str,
-    label: &'static str,
-    class: String,
-}
-
 #[derive(Template)]
 #[template(path = "puasa_panel.html")]
 pub struct PuasaPanel {
@@ -42,8 +36,6 @@ pub struct PuasaPanel {
     selected: String,
     selected_label: String,
     selected_in_period: bool,
-    types: Vec<Choice>,
-    statuses: Vec<Choice>,
     has_entry: bool,
 }
 
@@ -112,27 +104,6 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
         }));
     }
 
-    let types = FastType::ALL
-        .into_iter()
-        .map(|t| Choice {
-            slug: t.slug(),
-            label: t.label(),
-            class: if entry.map(|e| e.kind) == Some(t) { "chip on".into() } else { "chip".into() },
-        })
-        .collect();
-    let statuses = FastStatus::ALL
-        .into_iter()
-        .map(|s| Choice {
-            slug: s.slug(),
-            label: s.label(),
-            class: if entry.map(|e| e.status) == Some(s) {
-                format!("chip on {}", s.slug())
-            } else {
-                "chip".into()
-            },
-        })
-        .collect();
-
     Ok(PuasaPanel {
         remaining: summary.remaining,
         replaced: summary.replaced,
@@ -146,8 +117,6 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
         selected: selected.to_string(),
         selected_label: selected.format("%A, %-d %B").to_string(),
         selected_in_period,
-        types,
-        statuses,
         has_entry: entry.is_some(),
     })
 }

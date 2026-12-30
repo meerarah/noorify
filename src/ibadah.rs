@@ -1,5 +1,4 @@
-//! Ibadah Extras: Digital Zikir counter, Quran progress, personal Sedekah log,
-//! and a weekly ibadah summary dashboard (SRS EXT-01 to EXT-04).
+//! Ibadah Extras: tabbed Zikir, Quran & Sedekah with one-tap quick presets.
 
 use crate::{AppState, db, routes::AppError};
 use askama::Template;
@@ -20,7 +19,6 @@ const ZIKIR_PRESETS: &[(&str, &str, i64)] = &[
 pub struct ZikirOption {
     slug: &'static str,
     label: &'static str,
-    count: i64,
     active: bool,
 }
 
@@ -29,14 +27,13 @@ pub struct SedekahRow {
     date: String,
     amount: String,
     recipient: String,
-    note: String,
 }
 
 #[derive(Template)]
 #[template(path = "ibadah_panel.html")]
 pub struct IbadahPanel {
+    tab: String,
     solat_7d: i64,
-    solat_pct: i64,
     zikir_total_today: i64,
     sedekah_total: String,
     selected_phrase: String,
@@ -58,8 +55,9 @@ pub struct IbadahPage {
     panel: IbadahPanel,
 }
 
-#[derive(Deserialize)]
-pub struct PhraseQuery {
+#[derive(Deserialize, Default)]
+pub struct PanelQuery {
+    tab: Option<String>,
     phrase: Option<String>,
 }
 
@@ -79,7 +77,14 @@ pub struct QuranForm {
 pub struct SedekahForm {
     amount: f64,
     recipient: String,
-    note: Option<String>,
+}
+
+fn clean_tab(t: Option<&str>) -> String {
+    match t {
+        Some("quran") => "quran".into(),
+        Some("sedekah") => "sedekah".into(),
+        _ => "zikir".into(),
+    }
 }
 
 fn find_preset(slug: &str) -> (&'static str, &'static str, i64) {
@@ -90,7 +95,7 @@ fn find_preset(slug: &str) -> (&'static str, &'static str, i64) {
         .unwrap_or(ZIKIR_PRESETS[0])
 }
 
-async fn build_panel(state: &AppState, phrase_slug: &str) -> anyhow::Result<IbadahPanel> {
+async fn build_panel(state: &AppState, tab: &str, phrase_slug: &str) -> anyhow::Result<IbadahPanel> {
     let today = Local::now().date_naive();
     let counts = db::zikir_today(&state.pool, today).await?;
     let zikir_total_today: i64 = counts.values().sum();
@@ -102,7 +107,6 @@ async fn build_panel(state: &AppState, phrase_slug: &str) -> anyhow::Result<Ibad
         .map(|&(slug, label, _)| ZikirOption {
             slug,
             label,
-            count: *counts.get(slug).unwrap_or(&0),
             active: slug == sel_slug,
         })
         .collect();
@@ -114,24 +118,22 @@ async fn build_panel(state: &AppState, phrase_slug: &str) -> anyhow::Result<Ibad
     let sedekah_sum: f64 = sedekah.iter().map(|s| s.amount).sum();
     let sedekah_list = sedekah
         .into_iter()
-        .take(10)
+        .take(8)
         .map(|s| SedekahRow {
             id: s.id,
             date: s.date,
-            amount: format!("RM {:.2}", s.amount),
+            amount: format!("RM {:.0}", s.amount),
             recipient: s.recipient,
-            note: s.note,
         })
         .collect();
 
     let solat_7d = db::solat_last_7_days(&state.pool, today).await?;
-    let solat_pct = ((solat_7d as f64 / 35.0) * 100.0).round() as i64;
 
     Ok(IbadahPanel {
+        tab: tab.to_string(),
         solat_7d,
-        solat_pct,
         zikir_total_today,
-        sedekah_total: format!("RM {:.2}", sedekah_sum),
+        sedekah_total: format!("RM {:.0}", sedekah_sum),
         selected_phrase: sel_slug.to_string(),
         selected_label: sel_label,
         selected_count,
@@ -144,27 +146,26 @@ async fn build_panel(state: &AppState, phrase_slug: &str) -> anyhow::Result<Ibad
     })
 }
 
-/// GET /ibadah
 pub async fn page(
     State(state): State<AppState>,
-    Query(q): Query<PhraseQuery>,
+    Query(q): Query<PanelQuery>,
 ) -> Result<Html<String>, AppError> {
     let period_enabled = db::period_enabled(&state.pool).await?;
+    let tab = clean_tab(q.tab.as_deref());
     let phrase = q.phrase.as_deref().unwrap_or("subhanallah");
-    let panel = build_panel(&state, phrase).await?;
+    let panel = build_panel(&state, &tab, phrase).await?;
     Ok(Html(IbadahPage { nav: "ibadah", period_enabled, panel }.render()?))
 }
 
-/// GET /ibadah/panel?phrase=...
 pub async fn panel(
     State(state): State<AppState>,
-    Query(q): Query<PhraseQuery>,
+    Query(q): Query<PanelQuery>,
 ) -> Result<Html<String>, AppError> {
+    let tab = clean_tab(q.tab.as_deref());
     let phrase = q.phrase.as_deref().unwrap_or("subhanallah");
-    Ok(Html(build_panel(&state, phrase).await?.render()?))
+    Ok(Html(build_panel(&state, &tab, phrase).await?.render()?))
 }
 
-/// POST /ibadah/zikir
 pub async fn zikir_tap(
     State(state): State<AppState>,
     Form(f): Form<ZikirForm>,
@@ -176,20 +177,18 @@ pub async fn zikir_tap(
     } else {
         db::add_zikir(&state.pool, today, slug, f.delta).await?;
     }
-    Ok(Html(build_panel(&state, slug).await?.render()?))
+    Ok(Html(build_panel(&state, "zikir", slug).await?.render()?))
 }
 
-/// POST /ibadah/quran
 pub async fn quran_update(
     State(state): State<AppState>,
     Form(f): Form<QuranForm>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
     db::set_quran(&state.pool, f.juz, f.page, today).await?;
-    Ok(Html(build_panel(&state, "subhanallah").await?.render()?))
+    Ok(Html(build_panel(&state, "quran", "subhanallah").await?.render()?))
 }
 
-/// POST /ibadah/sedekah
 pub async fn sedekah_add(
     State(state): State<AppState>,
     Form(f): Form<SedekahForm>,
@@ -197,17 +196,15 @@ pub async fn sedekah_add(
     let recipient = f.recipient.trim();
     if f.amount > 0.0 && !recipient.is_empty() {
         let today = Local::now().date_naive();
-        let note = f.note.as_deref().unwrap_or("").trim();
-        db::add_sedekah(&state.pool, today, f.amount, recipient, note).await?;
+        db::add_sedekah(&state.pool, today, f.amount, recipient, "").await?;
     }
-    Ok(Html(build_panel(&state, "subhanallah").await?.render()?))
+    Ok(Html(build_panel(&state, "sedekah", "subhanallah").await?.render()?))
 }
 
-/// POST /ibadah/sedekah/{id}/delete
 pub async fn sedekah_delete(
     State(state): State<AppState>,
     Path(id): Path<i64>,
 ) -> Result<Html<String>, AppError> {
     db::delete_sedekah(&state.pool, id).await?;
-    Ok(Html(build_panel(&state, "subhanallah").await?.render()?))
+    Ok(Html(build_panel(&state, "sedekah", "subhanallah").await?.render()?))
 }

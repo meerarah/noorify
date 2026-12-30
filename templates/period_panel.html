@@ -1,47 +1,46 @@
 <div id="period-panel" class="stack">
-  <!-- Hero status / prediction card -->
   {% if let Some(a) = active %}
   <section class="hero pink">
-    <p class="small">Period active</p>
-    <p class="hero-name">Day {{ a.day_number }}</p>
-    {% if a.is_istihadah %}
-    <p class="small">Istihadah notice: exceeded 15 days under Syafi'i fiqh. Solat &amp; puasa resume.</p>
-    {% else %}
-    <p class="small">Solat logging is paused automatically today.</p>
-    {% endif %}
+    <div>
+      <p class="small">Period active</p>
+      <p class="hero-name">Day {{ a.day_number }}</p>
+      {% if a.is_istihadah %}
+      <p class="small">Istihadah (&gt;15 days) — solat &amp; puasa resume.</p>
+      {% else %}
+      <p class="small">Solat paused automatically today.</p>
+      {% endif %}
+    </div>
     <button class="hero-btn"
             hx-post="/period/toggle/{{ today }}?month={{ month }}"
-            hx-target="#period-panel"
-            hx-swap="outerHTML">Unmark today</button>
+            hx-target="#period-panel" hx-swap="outerHTML">Unmark today</button>
   </section>
   {% else %}
   <section class="hero pink">
-    {% if let Some(f) = forecast %}
-      <p class="small">Next predicted period</p>
-      <p class="hero-name">{{ f.predicted_date }}</p>
-      <p class="small">
-        {% if f.days_until > 0 %}
-          In {{ f.days_until }} days · Window: {{ f.window }}
-        {% else if f.days_until == 0 %}
-          Expected today · Window: {{ f.window }}
-        {% else %}
-          {{ -f.days_until }} days past prediction · Window: {{ f.window }}
-        {% endif %}
-      </p>
-    {% else %}
-      <p class="small">Cycle tracker</p>
-      <p class="hero-name">Tap dates to log</p>
-      <p class="small">Tap each period day on the calendar below. Consecutive days group automatically.</p>
-    {% endif %}
+    <div>
+      {% if let Some(f) = forecast %}
+        <p class="small">Next predicted period</p>
+        <p class="hero-name">{{ f.predicted_date }}</p>
+        <p class="small">
+          {% if f.days_until > 0 %}
+            In {{ f.days_until }} days · {{ f.window }}
+          {% else if f.days_until == 0 %}
+            Expected today · {{ f.window }}
+          {% else %}
+            {{ -f.days_until }} days past · {{ f.window }}
+          {% endif %}
+        </p>
+      {% else %}
+        <p class="small">Tap dates on the calendar</p>
+        <p class="hero-name">No cycles logged</p>
+      {% endif %}
+    </div>
     <button class="hero-btn"
             hx-post="/period/toggle/{{ today }}?month={{ month }}"
-            hx-target="#period-panel"
-            hx-swap="outerHTML">Mark today</button>
+            hx-target="#period-panel" hx-swap="outerHTML">Mark today</button>
   </section>
   {% endif %}
 
-  <!-- One-Tap Period Calendar with Month & Year navigation -->
-  <section class="card stack-sm">
+  <section class="card">
     <div class="cal-nav">
       <div class="cal-arrows">
         <button class="nav-btn" title="Previous year" aria-label="Previous year"
@@ -78,8 +77,7 @@
         {% if let Some(c) = cell %}
           <button class="{{ c.classes }}"
                   hx-post="/period/toggle/{{ c.date }}?month={{ month }}"
-                  hx-target="#period-panel"
-                  hx-swap="outerHTML">
+                  hx-target="#period-panel" hx-swap="outerHTML">
             {{ c.day }}
             {% if !c.dot.is_empty() %}<span class="{{ c.dot }}"></span>{% endif %}
           </button>
@@ -96,35 +94,38 @@
     </div>
   </section>
 
-  {% if let Some(f) = forecast %}
-  <section class="card stack-sm">
-    <div class="card-head">
-      <h2>ML Forecast Details</h2>
-      <span class="badge">{{ f.model_name }}</span>
-    </div>
-    <div class="stats-grid">
-      <div><p class="muted">Avg cycle</p><p class="stat">{{ f.avg_cycle }} d</p></div>
-      <div><p class="muted">Avg period</p><p class="stat">{{ f.avg_period }} d</p></div>
-      <div><p class="muted">Cycles used</p><p class="stat">{{ f.cycles_analyzed }}</p></div>
-    </div>
-    <p class="hint">Confidence: <strong>{{ f.confidence }}</strong> · Log 5+ cycles to upgrade from Weighted Moving Average to OLS Linear Regression.</p>
-  </section>
-  {% endif %}
+  {% if forecast.is_some() || !history.is_empty() %}
+  <div class="grid-2">
+    {% if let Some(f) = forecast %}
+    <section class="card stack-sm">
+      <div class="row">
+        <h2>Forecast</h2>
+        <span class="badge">{{ f.model_name }}</span>
+      </div>
+      <ul class="list">
+        <li><span class="muted">Avg cycle</span><strong>{{ f.avg_cycle }} days</strong></li>
+        <li><span class="muted">Avg period</span><strong>{{ f.avg_period }} days</strong></li>
+        <li><span class="muted">Confidence</span><strong>{{ f.confidence }}</strong></li>
+      </ul>
+    </section>
+    {% endif %}
 
-  {% if !history.is_empty() %}
-  <section class="card stack-sm">
-    <h2>Cycle history</h2>
-    <ul class="prayers">
-      {% for h in history %}
-      <li>
-        <div>
-          <p class="name">{{ h.range }}</p>
-          {% if h.is_istihadah %}<p class="warn-text">&gt;15 days (istihadah)</p>{% endif %}
-        </div>
-        <span class="badge">{{ h.days }}d</span>
-      </li>
-      {% endfor %}
-    </ul>
-  </section>
+    {% if !history.is_empty() %}
+    <section class="card stack-sm">
+      <h2>History</h2>
+      <ul class="list">
+        {% for h in history %}
+        <li>
+          <div>
+            <p class="name">{{ h.range }}</p>
+            {% if h.is_istihadah %}<p class="warn-text">Istihadah (&gt;15d)</p>{% endif %}
+          </div>
+          <span class="badge">{{ h.days }}d</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </section>
+    {% endif %}
+  </div>
   {% endif %}
 </div>

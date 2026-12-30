@@ -1,25 +1,19 @@
 <div id="puasa-panel" class="stack">
-  <section class="grid-2">
-    <div class="hero">
-      <p class="small">Qada' puasa left</p>
-      <p class="big">{{ remaining }}</p>
-      <p class="small">{{ replaced }}/{{ owed }} replaced</p>
-    </div>
-    <div class="card">
-      <p class="muted">Qada' solat</p>
-      <p class="big">{{ missed_solat }}</p>
-      <p class="muted">from missed prayers</p>
-    </div>
-  </section>
+  <div class="summary-strip">
+    <div class="metric"><span class="metric-val">{{ remaining }}</span><span class="metric-lbl">Qada' puasa left</span></div>
+    <div class="metric"><span class="metric-val">{{ replaced }}/{{ owed }}</span><span class="metric-lbl">Replaced</span></div>
+    <div class="metric"><span class="metric-val">{{ missed_solat }}</span><span class="metric-lbl">Qada' solat</span></div>
+  </div>
 
   <section class="card">
-    <div class="card-head">
+    <div class="cal-nav">
       <button class="nav-btn" aria-label="Previous month"
               hx-get="/puasa/panel?month={{ prev_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">‹</button>
       <h2>{{ month_label }}</h2>
       <button class="nav-btn" aria-label="Next month"
               hx-get="/puasa/panel?month={{ next_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">›</button>
     </div>
+
     <div class="calendar">
       <span class="wd">Mon</span><span class="wd">Tue</span><span class="wd">Wed</span><span class="wd">Thu</span>
       <span class="wd">Fri</span><span class="wd">Sat</span><span class="wd">Sun</span>
@@ -36,54 +30,51 @@
         {% endif %}
       {% endfor %}
     </div>
+
     <div class="legend">
       <span><i class="dot fasted"></i> Fasted</span>
+      <span><i class="dot haid"></i> Haid (qada')</span>
       <span><i class="dot missed"></i> Missed</span>
-      <span><i class="dot haid"></i> Haid / excused</span>
-      <span class="sunnah-text">Mon/Thu = sunnah</span>
+      <span class="sunnah-text">Mon/Thu sunnah</span>
     </div>
   </section>
 
   <section class="card stack-sm">
-    <h2>{{ selected_label }}</h2>
+    <div class="row">
+      <h2>{{ selected_label }}</h2>
+      {% if has_entry %}
+      <button class="link-danger"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"clear": "1"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Clear</button>
+      {% endif %}
+    </div>
+
     {% if selected_in_period %}
     <div class="banner pink">
-      Period logged on this day.
+      <span>Period logged on this date</span>
       <button class="chip on haid"
               hx-post="/puasa/day/{{ selected }}"
               hx-vals='{"kind": "ramadan", "status": "haid"}'
-              hx-target="#puasa-panel"
-              hx-swap="outerHTML">Log as Ramadan Haid (+1 qada')</button>
+              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Haid (+1 qada')</button>
     </div>
     {% endif %}
-    <div>
-      <p class="muted">Type</p>
-      <div class="chips">
-        {% for t in types %}
-        <button class="{{ t.class }}"
-                hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "{{ t.slug }}"}'
-                hx-target="#puasa-panel" hx-swap="outerHTML">{{ t.label }}</button>
-        {% endfor %}
-      </div>
+
+    <div class="chips">
+      <button class="chip"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "sunnah", "status": "fasted"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Sunnah Fasted</button>
+      <button class="chip"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "qada", "status": "fasted"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Qada' Replaced</button>
+      <button class="chip"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "fasted"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Fasted</button>
+      <button class="chip"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "haid"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Haid</button>
+      <button class="chip"
+              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "missed"}'
+              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Missed</button>
     </div>
-    {% if has_entry %}
-    <div>
-      <p class="muted">Status</p>
-      <div class="chips">
-        {% for s in statuses %}
-        <button class="{{ s.class }}"
-                hx-post="/puasa/day/{{ selected }}" hx-vals='{"status": "{{ s.slug }}"}'
-                hx-target="#puasa-panel" hx-swap="outerHTML">{{ s.label }}</button>
-        {% endfor %}
-      </div>
-      <button class="link-danger"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"clear": "1"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Clear this day</button>
-    </div>
-    {% endif %}
-    <p class="hint">
-      Missed or excused (haid) Ramadan days are added to your qada' automatically.
-      Solat missed during haid does not need to be replaced.
-    </p>
   </section>
 </div>

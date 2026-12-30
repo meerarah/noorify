@@ -1,8 +1,8 @@
 {% extends "base.html" %}
 
 {% block content %}
-<header class="top">
-  <h1>Noorify</h1>
+<header class="page-head">
+  <h1>Solat</h1>
   <span class="muted">{{ date_label }}</span>
 </header>
 
@@ -10,8 +10,10 @@
   {% if let Some(err) = error %}
     <p>{{ err }}</p>
   {% else %}
-    <p class="small">Next prayer</p>
-    <p class="hero-name">{{ next_label }}</p>
+    <div>
+      <p class="small">Next prayer</p>
+      <p class="hero-name">{{ next_label }}</p>
+    </div>
     <p class="countdown" data-at="{{ next_at_ms }}">--:--:--</p>
   {% endif %}
 </section>

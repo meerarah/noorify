@@ -1,6 +1,6 @@
 <div id="solat-list">
   <div class="card-head">
-    <h2>Solat today</h2>
+    <h2>Today</h2>
     <span class="muted">
       {% if let Some(a) = active_period %}
         {% if !a.is_istihadah %}Paused (haid){% else %}{{ done }}/5{% endif %}
@@ -12,17 +12,17 @@
 
   {% if let Some(a) = active_period %}
     {% if a.is_istihadah %}
-    <div class="banner warn">
-      <strong>Istihadah notice:</strong> Period Day {{ a.day_number }} (&gt;15 days). Under Syafi'i fiqh, solat resumes.
+    <div class="banner warn" style="margin-bottom:.75rem">
+      <span><strong>Istihadah:</strong> Period Day {{ a.day_number }} (&gt;15 days). Solat resumes under Syafi'i fiqh.</span>
     </div>
     {% else %}
-    <div class="banner pink">
-      Period active (Day {{ a.day_number }}) — Solat is paused and does not need to be replaced (qada').
+    <div class="banner pink" style="margin-bottom:.75rem">
+      <span>Period Day {{ a.day_number }} — Solat is paused and does not need qada'.</span>
     </div>
     {% endif %}
   {% endif %}
 
-  <ul class="prayers">
+  <ul class="list">
     {% for row in rows %}
     <li>
       <div>
@@ -49,5 +49,4 @@
     </li>
     {% endfor %}
   </ul>
-  <p class="hint">Tap to cycle: done → late → missed</p>
 </div>
