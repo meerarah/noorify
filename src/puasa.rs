@@ -4,7 +4,7 @@
 use crate::{
     AppState, cycle, db,
     fasting::{FastEntry, FastStatus},
-    hijri::{self, DayFast, HijriDate},
+    hijri::{self, HijriDate},
     prayer::Prayer,
     routes::AppError,
 };
@@ -75,13 +75,6 @@ pub struct PuasaPanel {
     prev_month: String,
     next_month: String,
     cells: Vec<Option<Cell>>,
-    selected: String,
-    selected_label: String,
-    selected_hijri: String,
-    selected_fasts: Vec<DayFast>,
-    selected_is_haram: bool,
-    selected_in_period: bool,
-    has_entry: bool,
     month_fasts: Vec<MonthFastRow>,
     ramadan_year: i32,
     prev_ramadan: i32,
@@ -228,16 +221,12 @@ async fn build_panel(
         .collect();
 
     let entries = db::fasts_between(&state.pool, month, last).await?;
-    let entry = db::fasts_between(&state.pool, selected, selected)
-        .await?
-        .remove(&selected);
     let period_enabled = db::period_enabled(&state.pool).await?;
     let periods = if period_enabled {
         db::all_periods(&state.pool).await?
     } else {
         vec![]
     };
-    let selected_in_period = cycle::active_on(&periods, selected, today).is_some();
 
     let blanks = month.weekday().num_days_from_monday() as usize;
     let mut cells: Vec<Option<Cell>> = (0..blanks).map(|_| None).collect();
@@ -288,10 +277,6 @@ async fn build_panel(
         }
     }
 
-    let sel_h = hijri_on(&h_map, selected);
-    let selected_fasts = hijri::fasts_on(selected, sel_h);
-    let selected_is_haram = selected_fasts.iter().any(|f| f.category == "haram");
-
     let qada_counts = db::qada_solat_counts(&state.pool).await?;
     let qada_prayers = Prayer::ALL
         .into_iter()
@@ -327,13 +312,6 @@ async fn build_panel(
         prev_month: (month - Months::new(1)).format("%Y-%m").to_string(),
         next_month: next.format("%Y-%m").to_string(),
         cells,
-        selected: selected.to_string(),
-        selected_label: selected.format("%A, %-d %B").to_string(),
-        selected_hijri: sel_h.format_short(),
-        selected_fasts,
-        selected_is_haram,
-        selected_in_period,
-        has_entry: entry.is_some(),
         month_fasts,
         ramadan_year,
         prev_ramadan: ramadan_year - 1,

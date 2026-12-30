@@ -45,66 +45,8 @@
 
     <div class="legend">
       <span><i class="dot fasted"></i> Fasted</span>
-      <span><i class="dot haid"></i> Haid (qada')</span>
-      <span><i class="dot missed"></i> Missed</span>
       <span class="sunnah-text">Puasa sunat</span>
     </div>
-  </section>
-
-  <section class="card stack-sm">
-    <div class="row">
-      <div>
-        <h2>{{ selected_label }}</h2>
-        <p class="muted">{{ selected_hijri }}</p>
-      </div>
-      {% if has_entry %}
-      <button class="link-danger"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"clear": "1"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Clear</button>
-      {% endif %}
-    </div>
-
-    {% if !selected_fasts.is_empty() %}
-    <div class="chips">
-      {% for f in selected_fasts %}
-      <span class="badge">{{ f.name }}</span>
-      {% endfor %}
-    </div>
-    {% endif %}
-
-    {% if selected_in_period %}
-    <div class="banner pink">
-      <span>Period logged on this date</span>
-      <button class="chip on haid"
-              hx-post="/puasa/day/{{ selected }}"
-              hx-vals='{"kind": "ramadan", "status": "haid"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Haid (+1 qada')</button>
-    </div>
-    {% endif %}
-
-    {% if selected_is_haram %}
-    <div class="banner warn">
-      <span>Fasting is prohibited (haram) on this day.</span>
-    </div>
-    {% else %}
-    <div class="chips">
-      <button class="chip"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "sunnah", "status": "fasted"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Sunnah Fasted</button>
-      <button class="chip"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "qada", "status": "fasted"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Qada' Replaced</button>
-      <button class="chip"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "fasted"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Fasted</button>
-      <button class="chip"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "haid"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Haid</button>
-      <button class="chip"
-              hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "missed"}'
-              hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Missed</button>
-    </div>
-    {% endif %}
   </section>
 
   {% if !month_fasts.is_empty() %}
