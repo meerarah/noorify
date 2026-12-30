@@ -134,34 +134,30 @@
     </form>
   </section>
 
-  <!-- Overall Khatam Progress -->
+  <!-- Overall Khatam Progress (Slider + Direct Page Jump, auto-calculates Juz) -->
   <section class="card stack-sm">
     <div class="row">
       <div>
         <p class="muted">Overall khatam progress</p>
-        <p class="name" style="font-size:1.15rem">Juz {{ quran_juz }} · Page {{ quran_page }}</p>
+        <p class="name" style="font-size:1.15rem" id="quran-label">Juz {{ quran_juz }} · Page {{ quran_page }}</p>
       </div>
-      <span class="badge">{{ quran_pct }}% of 604</span>
+      <span class="badge" id="quran-pct">{{ quran_pct }}% of 604</span>
     </div>
-    <div class="progress-bar"><span style="width: {{ quran_pct }}%"></span></div>
-    <div class="chips">
-      <button class="btn-primary"
-              hx-post="/ibadah/quran"
-              hx-vals='{"juz": {{ quran_juz }}, "page": {{ quran_page + 1 }}}'
-              hx-target="#ibadah-panel" hx-swap="outerHTML">+1 Page</button>
-      <button class="chip"
-              hx-post="/ibadah/quran"
-              hx-vals='{"juz": {{ quran_juz }}, "page": {{ quran_page - 1 }}}'
-              hx-target="#ibadah-panel" hx-swap="outerHTML">-1 Page</button>
-      <button class="chip"
-              hx-post="/ibadah/quran"
-              hx-vals='{"juz": {{ quran_juz + 1 }}, "page": {{ quran_page }}}'
-              hx-target="#ibadah-panel" hx-swap="outerHTML">Next Juz</button>
-      <button class="chip"
-              hx-post="/ibadah/quran"
-              hx-vals='{"juz": {{ quran_juz - 1 }}, "page": {{ quran_page }}}'
-              hx-target="#ibadah-panel" hx-swap="outerHTML">Prev Juz</button>
-    </div>
+
+    <form class="stack-sm" hx-post="/ibadah/quran" hx-target="#ibadah-panel" hx-swap="outerHTML">
+      <input type="range" min="1" max="604" value="{{ quran_page }}" class="quran-slider"
+             aria-label="Quran page slider"
+             oninput="const p=+this.value, j=Math.min(30,Math.floor((p-1)/20)+1); document.getElementById('quran-page-num').value=p; document.getElementById('quran-label').textContent=`Juz ${j} · Page ${p}`; document.getElementById('quran-pct').textContent=`${Math.round(p/604*100)}% of 604`;"
+             onchange="this.form.requestSubmit()">
+      <div class="row">
+        <div class="chips" style="align-items:center">
+          <span class="muted">Page</span>
+          <input type="number" id="quran-page-num" name="page" min="1" max="604" value="{{ quran_page }}" style="width:5.5rem" required>
+          <span class="muted">/ 604</span>
+        </div>
+        <button type="submit" class="btn-primary">Update</button>
+      </div>
+    </form>
   </section>
 
   {% else %}

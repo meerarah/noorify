@@ -85,7 +85,6 @@ pub struct ZikirForm {
 
 #[derive(Deserialize)]
 pub struct QuranForm {
-    juz: i64,
     page: i64,
 }
 
@@ -255,7 +254,10 @@ pub async fn quran_update(
     Form(f): Form<QuranForm>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
-    db::set_quran(&state.pool, f.juz, f.page, today).await?;
+    let page = f.page.clamp(1, 604);
+    // Standard 604-page Madinah Mushaf: ~20 pages per Juz
+    let juz = ((page - 1) / 20 + 1).clamp(1, 30);
+    db::set_quran(&state.pool, juz, page, today).await?;
     Ok(Html(build_panel(&state, "quran", "subhanallah", today, false).await?.render()?))
 }
 

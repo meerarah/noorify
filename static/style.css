@@ -336,3 +336,7 @@ input:focus, select:focus, textarea:focus {
 .diary-art { width: 112px; height: 80px; flex-shrink: 0; }
 .field-lbl { display: grid; gap: .35rem; font-size: .78rem; font-weight: 600; color: var(--muted); }
 textarea { resize: vertical; }
+.quran-slider {
+  padding: 0; border: none; background: transparent; accent-color: var(--vintage); cursor: pointer;
+}
+.quran-slider:focus { box-shadow: none; }
