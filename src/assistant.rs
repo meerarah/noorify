@@ -72,6 +72,13 @@ pub async fn ask(
         return Ok(Html(build_panel(&pool).await?.render()?));
     }
 
+    // Fetch recent history BEFORE appending the current user message
+    let prev_history: Vec<(String, String)> = db::all_chat(&pool)
+        .await?
+        .into_iter()
+        .map(|m| (m.role, m.message))
+        .collect();
+
     db::add_chat(&pool, "user", input, &[]).await?;
 
     // Check if the user typed a plain-language log command first (SRS AI-04)
@@ -113,11 +120,27 @@ pub async fn ask(
         };
         db::add_chat(&pool, "action", &reply, &[]).await?;
     } else {
-        // Otherwise answer with RAG + citations (Gemini if key is set, else local grounded RAG)
-        let ans = ai::answer_question(&state.http, input).await;
+        // Build personalized Noorify context for Qada' planning & cycle-aware answers
+        let today = Local::now().date_naive();
+        let qada_days = db::all_qada_puasa_days(&pool).await?;
+        let qada_puasa_remaining = qada_days.iter().filter(|(_, rep)| !*rep).count();
+        let qada_solat_total = db::total_qada_solat(&pool).await?;
+        let periods = db::all_periods(&pool).await?;
+        let active_period_day = cycle::active_on(&periods, today, today).map(|a| a.day_number);
+        let next_period_label = cycle::forecast(&periods)
+            .map(|f| f.predicted_start.format("%-d %b %Y").to_string());
+
+        let ctx = ai::UserContext {
+            qada_puasa_remaining,
+            qada_solat_total,
+            next_period_label,
+            active_period_day,
+        };
+
+        let ans = ai::answer_question(&state.http, input, &prev_history, &ctx).await;
         let mut text = ans.text;
         if !ans.used_gemini && ai::gemini_api_key().is_none() {
-            text.push_str("\n(Tip: add GEMINI_API_KEY in .env to enable live Gemini synthesis.)");
+            text.push_str("\n(Tip: add GEMINI_API_KEY in .env to enable live Gemini responses.)");
         }
         db::add_chat(&pool, "assistant", &text, &ans.citations).await?;
     }

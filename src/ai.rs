@@ -1,4 +1,5 @@
-//! Gemini API client (with local RAG fallback) and plain-language logger.
+//! Gemini API client (with conversation memory, personalized Qada' planner context,
+//! local RAG fallback) and plain-language logger.
 
 use crate::{
     fasting::{FastStatus, FastType},
@@ -27,23 +28,49 @@ pub fn gemini_api_key() -> Option<String> {
     None
 }
 
+/// Non-identifying summary of the user's current Noorify state (for personalized planning).
+pub struct UserContext {
+    pub qada_puasa_remaining: usize,
+    pub qada_solat_total: i64,
+    pub next_period_label: Option<String>,
+    pub active_period_day: Option<i64>,
+}
+
+impl UserContext {
+    pub fn summary(&self) -> String {
+        let mut parts = vec![
+            format!("Qada' puasa remaining: {} days", self.qada_puasa_remaining),
+            format!("Qada' solat remaining: {}", self.qada_solat_total),
+        ];
+        if let Some(day) = self.active_period_day {
+            parts.push(format!("Currently on period Day {day}"));
+        } else if let Some(next) = &self.next_period_label {
+            parts.push(format!("Next predicted period: {next}"));
+        }
+        parts.join(" | ")
+    }
+}
+
 pub struct Answer {
     pub text: String,
     pub citations: Vec<String>,
     pub used_gemini: bool,
 }
 
-/// Answer a user's fiqh question using RAG (BM25 retrieval + Gemini, with local fallback).
-pub async fn answer_question(http: &reqwest::Client, question: &str) -> Answer {
-    let hits = rag::retrieve(question, 3);
-    if hits.is_empty() {
-        return Answer {
-            text: "I couldn't find a verified Syafi'i fiqh reference in my knowledge base for that question. Try asking about haid, istihadah, qada' solat, qada' puasa, fidyah, or sunnah fasting — or consult an ustaz/ustazah directly.".into(),
-            citations: vec![],
-            used_gemini: false,
-        };
-    }
+/// Answer a user's fiqh question using BM25 RAG + Gemini (with conversation history & user context).
+pub async fn answer_question(
+    http: &reqwest::Client,
+    question: &str,
+    history: &[(String, String)], // recent (role, message) turns
+    ctx: &UserContext,
+) -> Answer {
+    // Combine recent user turn with current question so follow-ups retrieve relevant docs too
+    let retrieval_query = match history.iter().rev().find(|(r, _)| r == "user") {
+        Some((_, prev)) if question.split_whitespace().count() <= 6 => format!("{prev} {question}"),
+        _ => question.to_string(),
+    };
 
+    let hits = rag::retrieve(&retrieval_query, 3);
     let citations: Vec<String> = hits
         .iter()
         .enumerate()
@@ -51,12 +78,43 @@ pub async fn answer_question(http: &reqwest::Client, question: &str) -> Answer {
         .collect();
 
     if let Some(key) = gemini_api_key() {
-        if let Ok(reply) = call_gemini(http, &key, question, &hits).await {
+        if let Ok(reply) = call_gemini(http, &key, question, &hits, history, ctx).await {
             return Answer { text: reply, citations, used_gemini: true };
         }
     }
 
-    // Local grounded RAG fallback (works offline or without an API key)
+    // Local grounded RAG fallback (when GEMINI_API_KEY is not configured or offline)
+    let lower = question.to_lowercase();
+    if lower.contains("plan") || lower.contains("rancang") || lower.contains("schedule") {
+        let mut plan = if ctx.qada_puasa_remaining == 0 {
+            "You have 0 qada' puasa days remaining right now. If you'd like to plan qada', mark your missed Ramadan days in Puasa -> Qada' Puasa first!".into()
+        } else {
+            let weeks = (ctx.qada_puasa_remaining + 1) / 2;
+            let mut s = format!(
+                "You have {} qada' puasa day(s) remaining. Fasting Mondays & Thursdays (2 days/week), you can complete them in about {} week(s) [1].",
+                ctx.qada_puasa_remaining, weeks
+            );
+            if let Some(next) = &ctx.next_period_label {
+                s.push_str(&format!(
+                    "\nNote: your next predicted period is around {next} — pause fasting during those days and resume right after."
+                ));
+            }
+            s
+        };
+        if !hits.is_empty() {
+            plan.push_str(&format!("\n\n{}", hits[0].doc.content));
+        }
+        return Answer { text: plan, citations, used_gemini: false };
+    }
+
+    if hits.is_empty() {
+        return Answer {
+            text: "I couldn't find a verified Syafi'i fiqh reference for that in my local knowledge base. Try asking about haid, istihadah, spotting, mandi wajib, qada' solat/puasa, fidyah, jamak/qasar, or add a free GEMINI_API_KEY in .env for full conversational answers.".into(),
+            citations: vec![],
+            used_gemini: false,
+        };
+    }
+
     let mut text = String::new();
     for (i, h) in hits.iter().take(2).enumerate() {
         if i > 0 {
@@ -72,31 +130,46 @@ async fn call_gemini(
     api_key: &str,
     question: &str,
     hits: &[Hit],
+    history: &[(String, String)],
+    ctx: &UserContext,
 ) -> anyhow::Result<String> {
-    let context: String = hits
+    let context = if hits.is_empty() {
+        "(No specific document matched in the local KB; answer gently with standard Syafi'i guidance and remind the user to verify with an ustaz/ustazah.)".into()
+    } else {
+        hits.iter()
+            .enumerate()
+            .map(|(i, h)| format!("[{}] {} ({})\n{}", i + 1, h.doc.title, h.doc.source, h.doc.content))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+
+    let recent_chat = history
         .iter()
-        .enumerate()
-        .map(|(i, h)| {
-            format!(
-                "[{}] {} ({})\n{}",
-                i + 1,
-                h.doc.title,
-                h.doc.source,
-                h.doc.content
-            )
-        })
+        .rev()
+        .take(6)
         .collect::<Vec<_>>()
-        .join("\n\n");
+        .into_iter()
+        .rev()
+        .map(|(r, m)| format!("{}: {}", if r == "user" { "User" } else { "Noorify" }, m))
+        .collect::<Vec<_>>()
+        .join("\n");
 
     let prompt = format!(
-        "You are Noorify's fiqh assistant. Follow these rules strictly:\n\
-         1. Answer ONLY using the verified Syafi'i / JAKIM sources below.\n\
-         2. Cite sources inline like [1], [2].\n\
-         3. Reply in the same language as the user (English or Bahasa Melayu).\n\
-         4. Keep the answer concise (2-4 sentences). Never issue a fatwa.\n\
-         5. If the sources do not cover the question, say so clearly.\n\n\
-         SOURCES:\n{context}\n\n\
-         USER QUESTION: {question}"
+        "You are Noorify, a warm, knowledgeable Muslim lifestyle & Syafi'i fiqh assistant for Malaysian users.\n\
+         Rules:\n\
+         1. Base religious rulings on the verified Syafi'i / JAKIM sources below and cite them inline like [1], [2].\n\
+         2. Reply naturally and warmly in the same language the user used (English or Bahasa Melayu).\n\
+         3. Keep answers clear, practical, and concise (2–5 sentences, or short bullet points if planning a schedule).\n\
+         4. If the user asks to plan their qada' puasa, use their Noorify state below (remaining days & predicted period) to suggest a realistic schedule.\n\
+         5. Never issue a formal fatwa; if a case is complex or outside the sources, advise consulting an ustaz/ustazah.\n\n\
+         USER NOORIFY STATE:\n{}\n\n\
+         VERIFIED SOURCES:\n{}\n\n\
+         RECENT CONVERSATION:\n{}\n\n\
+         CURRENT MESSAGE: {}",
+        ctx.summary(),
+        context,
+        if recent_chat.is_empty() { "(new conversation)" } else { &recent_chat },
+        question
     );
 
     let url = format!(
@@ -104,7 +177,7 @@ async fn call_gemini(
     );
     let body = json!({
         "contents": [{ "parts": [{ "text": prompt }] }],
-        "generationConfig": { "temperature": 0.2, "maxOutputTokens": 300 }
+        "generationConfig": { "temperature": 0.35, "maxOutputTokens": 420 }
     });
 
     let res: serde_json::Value = http
@@ -138,22 +211,27 @@ pub enum QuickAction {
 /// - "fasted sunnah" / "qada puasa done"
 pub fn parse_quick_action(input: &str) -> Option<QuickAction> {
     let lower = input.trim().to_lowercase();
-    // Questions are routed to the RAG assistant, not the logger
-    if lower.ends_with('?') || lower.starts_with("do i") || lower.starts_with("can i")
-        || lower.starts_with("what") || lower.starts_with("how") || lower.starts_with("perlu")
-        || lower.starts_with("boleh") || lower.starts_with("adakah")
+    if lower.ends_with('?')
+        || lower.starts_with("do i")
+        || lower.starts_with("can i")
+        || lower.starts_with("what")
+        || lower.starts_with("how")
+        || lower.starts_with("help")
+        || lower.starts_with("plan")
+        || lower.starts_with("perlu")
+        || lower.starts_with("boleh")
+        || lower.starts_with("adakah")
+        || lower.starts_with("macam mana")
     {
         return None;
     }
 
-    // 1. Period start / end
     let mentions_period = lower.contains("period") || lower.contains("haid");
     if mentions_period {
         if lower.contains("end") || lower.contains("stop") || lower.contains("habis") || lower.contains("suci") {
             return Some(QuickAction::EndPeriod);
         }
         if lower.contains("start") || lower.contains("began") || lower.contains("mula") || lower.contains("datang") {
-            // Anything after a comma or "with" becomes symptoms
             let symptoms = input
                 .split_once(',')
                 .or_else(|| input.split_once(" with "))
@@ -163,7 +241,6 @@ pub fn parse_quick_action(input: &str) -> Option<QuickAction> {
         }
     }
 
-    // 2. Solat logging
     let prayer = [
         ("subuh", Prayer::Fajr),
         ("fajr", Prayer::Fajr),
@@ -195,11 +272,10 @@ pub fn parse_quick_action(input: &str) -> Option<QuickAction> {
         }
     }
 
-    // 3. Puasa logging
     if lower.contains("fast") || lower.contains("puasa") {
         let kind = if lower.contains("qada") || lower.contains("ganti") {
             FastType::Qada
-        } else if lower.contains("sunnah") {
+        } else if lower.contains("sunnah") || lower.contains("sunat") {
             FastType::Sunnah
         } else if lower.contains("nazar") {
             FastType::Nazar
@@ -250,5 +326,6 @@ mod tests {
     #[test]
     fn questions_are_not_parsed_as_actions() {
         assert_eq!(parse_quick_action("Do I need to qada missed asar during period?"), None);
+        assert_eq!(parse_quick_action("Help me plan my qada puasa"), None);
     }
 }

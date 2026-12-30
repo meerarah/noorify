@@ -7,10 +7,10 @@
 
     {% if messages.is_empty() %}
     <div class="chips">
+      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Help me plan my qada puasa around my cycle"}' hx-target="#ai-panel" hx-swap="outerHTML">Plan my qada' puasa</button>
       <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Do I need to replace solat missed during my period?"}' hx-target="#ai-panel" hx-swap="outerHTML">Qada' solat during haid?</button>
-      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "My bleeding has lasted 17 days, what should I do?"}' hx-target="#ai-panel" hx-swap="outerHTML">Bleeding &gt;15 days?</button>
-      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Period ended after Subuh in Ramadan, can I fast?"}' hx-target="#ai-panel" hx-swap="outerHTML">Ended after Subuh?</button>
-      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "done subuh"}' hx-target="#ai-panel" hx-swap="outerHTML">Log: done subuh</button>
+      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Is brown discharge or spotting counted as haid?"}' hx-target="#ai-panel" hx-swap="outerHTML">Spotting / darah coklat?</button>
+      <button class="chip" hx-post="/ai/ask" hx-vals='{"message": "Boleh tak baca Quran masa period?"}' hx-target="#ai-panel" hx-swap="outerHTML">Baca Quran masa haid?</button>
     </div>
     {% else %}
     <div class="chat-list">
