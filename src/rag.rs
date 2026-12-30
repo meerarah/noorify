@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 #[derive(Debug, Clone, Copy)]
 pub struct Doc {
+    #[cfg_attr(not(test), allow(dead_code))]
     pub id: &'static str,
     pub title: &'static str,
     pub source: &'static str,
