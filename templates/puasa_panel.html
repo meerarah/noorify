@@ -46,6 +46,16 @@
 
   <section class="card stack-sm">
     <h2>{{ selected_label }}</h2>
+    {% if selected_in_period %}
+    <div class="banner pink">
+      🩸 Period logged on this day.
+      <button class="chip on haid"
+              hx-post="/puasa/day/{{ selected }}"
+              hx-vals='{"kind": "ramadan", "status": "haid"}'
+              hx-target="#puasa-panel"
+              hx-swap="outerHTML">Log as Ramadan Haid (+1 qada')</button>
+    </div>
+    {% endif %}
     <div>
       <p class="muted">Type</p>
       <div class="chips">

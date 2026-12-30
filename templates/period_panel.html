@@ -1,0 +1,153 @@
+<div id="period-panel" class="stack">
+  {% if let Some(err) = error %}
+  <div class="banner warn">{{ err }}</div>
+  {% endif %}
+
+  {% if let Some(a) = active %}
+  <section class="hero pink">
+    <p class="small">Period active</p>
+    <p class="hero-name">Day {{ a.day_number }}</p>
+    {% if a.is_istihadah %}
+    <p class="small">⚠️ Exceeded 15 days (istihadah under Syafi'i fiqh). Solat &amp; puasa resume — please consult an ustazah or doctor.</p>
+    {% else %}
+    <p class="small">Solat logging is paused automatically. Missed Ramadan fasts count toward qada'.</p>
+    {% endif %}
+    <button class="hero-btn"
+            hx-post="/period/{{ a.id }}/end"
+            hx-target="#period-panel"
+            hx-swap="outerHTML">End period today</button>
+  </section>
+
+  <section class="card stack-sm">
+    <h2>Today's symptoms &amp; mood</h2>
+    <form class="stack-sm"
+          hx-post="/period/{{ a.id }}/notes"
+          hx-target="#period-panel"
+          hx-swap="outerHTML">
+      <div class="form-row">
+        <label>Flow
+          <select name="flow">
+            <option value="">—</option>
+            <option value="Light" {% if active_flow == "Light" %}selected{% endif %}>Light</option>
+            <option value="Medium" {% if active_flow == "Medium" %}selected{% endif %}>Medium</option>
+            <option value="Heavy" {% if active_flow == "Heavy" %}selected{% endif %}>Heavy</option>
+          </select>
+        </label>
+        <label>Mood
+          <select name="mood">
+            <option value="">—</option>
+            <option value="Calm" {% if active_mood == "Calm" %}selected{% endif %}>Calm</option>
+            <option value="Tired" {% if active_mood == "Tired" %}selected{% endif %}>Tired</option>
+            <option value="Emotional" {% if active_mood == "Emotional" %}selected{% endif %}>Emotional</option>
+            <option value="Energetic" {% if active_mood == "Energetic" %}selected{% endif %}>Energetic</option>
+          </select>
+        </label>
+      </div>
+      <label>Symptoms / notes
+        <input type="text" name="symptoms" value="{{ active_symptoms }}" placeholder="e.g. cramps, headache, fatigue">
+      </label>
+      <button type="submit" class="btn-primary">Save notes</button>
+    </form>
+  </section>
+  {% else %}
+  <section class="hero pink">
+    {% if let Some(f) = forecast %}
+      <p class="small">Next predicted period</p>
+      <p class="hero-name">{{ f.predicted_date }}</p>
+      <p class="small">
+        {% if f.days_until > 0 %}
+          In {{ f.days_until }} days · Window: {{ f.window }}
+        {% else if f.days_until == 0 %}
+          Expected today · Window: {{ f.window }}
+        {% else %}
+          {{ -f.days_until }} days past prediction · Window: {{ f.window }}
+        {% endif %}
+      </p>
+    {% else %}
+      <p class="small">Cycle tracker</p>
+      <p class="hero-name">No cycles logged yet</p>
+      <p class="small">Log your period to unlock personalized ML cycle forecasting.</p>
+    {% endif %}
+    <button class="hero-btn"
+            hx-post="/period/start"
+            hx-target="#period-panel"
+            hx-swap="outerHTML">🩸 Period started today</button>
+  </section>
+  {% endif %}
+
+  {% if let Some(f) = forecast %}
+  <section class="card stack-sm">
+    <div class="card-head">
+      <h2>🔮 ML Forecast Details</h2>
+      <span class="badge">{{ f.model_name }}</span>
+    </div>
+    <div class="stats-grid">
+      <div><p class="muted">Avg cycle</p><p class="stat">{{ f.avg_cycle }} d</p></div>
+      <div><p class="muted">Avg period</p><p class="stat">{{ f.avg_period }} d</p></div>
+      <div><p class="muted">Cycles used</p><p class="stat">{{ f.cycles_analyzed }}</p></div>
+    </div>
+    <p class="hint">Confidence: <strong>{{ f.confidence }}</strong> · Log 5+ periods to upgrade from Weighted Moving Average to OLS Linear Regression.</p>
+  </section>
+  {% endif %}
+
+  <section class="card stack-sm">
+    <h2>Log a past period</h2>
+    <p class="muted">Add previous cycles to improve forecast accuracy.</p>
+    <form class="stack-sm"
+          hx-post="/period/add"
+          hx-target="#period-panel"
+          hx-swap="outerHTML">
+      <div class="form-row">
+        <label>Start date
+          <input type="date" name="start_date" max="{{ today }}" required>
+        </label>
+        <label>End date (optional)
+          <input type="date" name="end_date" max="{{ today }}">
+        </label>
+      </div>
+      <div class="form-row">
+        <label>Flow
+          <select name="flow">
+            <option value="">—</option>
+            <option value="Light">Light</option>
+            <option value="Medium">Medium</option>
+            <option value="Heavy">Heavy</option>
+          </select>
+        </label>
+        <label>Mood
+          <select name="mood">
+            <option value="">—</option>
+            <option value="Calm">Calm</option>
+            <option value="Tired">Tired</option>
+            <option value="Emotional">Emotional</option>
+          </select>
+        </label>
+      </div>
+      <label>Symptoms
+        <input type="text" name="symptoms" placeholder="e.g. cramps, backache">
+      </label>
+      <button type="submit" class="btn-primary">Add period</button>
+    </form>
+  </section>
+
+  {% if !history.is_empty() %}
+  <section class="card stack-sm">
+    <h2>Cycle history</h2>
+    <ul class="prayers">
+      {% for h in history %}
+      <li>
+        <div>
+          <p class="name">{{ h.range }} <span class="muted">({{ h.days }}d)</span></p>
+          {% if h.is_istihadah %}<p class="warn-text">⚠️ &gt;15 days (istihadah)</p>{% endif %}
+          {% if !h.meta.is_empty() %}<p class="muted">{{ h.meta }}</p>{% endif %}
+        </div>
+        <button class="link-danger"
+                hx-post="/period/{{ h.id }}/delete"
+                hx-target="#period-panel"
+                hx-swap="outerHTML">Delete</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+</div>

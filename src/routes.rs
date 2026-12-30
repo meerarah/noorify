@@ -2,6 +2,7 @@
 
 use crate::{
     AppState,
+    cycle::{self, ActivePeriod},
     db,
     prayer::{self, Prayer, PrayerTimes},
 };
@@ -48,12 +49,14 @@ pub struct Row {
 pub struct SolatList {
     rows: Vec<Row>,
     done: usize,
+    active_period: Option<ActivePeriod>,
 }
 
 #[derive(Template)]
 #[template(path = "index.html")]
 pub struct IndexPage {
     nav: &'static str,
+    period_enabled: bool,
     date_label: String,
     next_label: String,
     next_at_ms: i64,
@@ -83,7 +86,11 @@ async fn times_for(state: &AppState, date: NaiveDate) -> anyhow::Result<PrayerTi
     Ok(t)
 }
 
-fn build_list(times: Option<&PrayerTimes>, log: &HashMap<String, String>) -> SolatList {
+fn build_list(
+    times: Option<&PrayerTimes>,
+    log: &HashMap<String, String>,
+    active_period: Option<ActivePeriod>,
+) -> SolatList {
     let rows: Vec<Row> = Prayer::ALL
         .into_iter()
         .map(|p| {
@@ -103,13 +110,23 @@ fn build_list(times: Option<&PrayerTimes>, log: &HashMap<String, String>) -> Sol
         })
         .collect();
     let done = log.values().filter(|s| *s == "done" || *s == "late").count();
-    SolatList { rows, done }
+    SolatList { rows, done, active_period }
+}
+
+async fn active_period_today(state: &AppState, today: NaiveDate) -> anyhow::Result<(bool, Option<ActivePeriod>)> {
+    let enabled = db::period_enabled(&state.pool).await?;
+    if !enabled {
+        return Ok((false, None));
+    }
+    let periods = db::all_periods(&state.pool).await?;
+    Ok((true, cycle::active_on(&periods, today, today)))
 }
 
 pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppError> {
     let now = Local::now();
     let today = now.date_naive();
     let log = db::day_log(&state.pool, today).await?;
+    let (period_enabled, active_period) = active_period_today(&state, today).await?;
 
     let (times, error) = match times_for(&state, today).await {
         Ok(t) => (Some(t), None),
@@ -130,11 +147,12 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
 
     let page = IndexPage {
         nav: "solat",
+        period_enabled,
         date_label: now.format("%A, %-d %b").to_string(),
         next_label,
         next_at_ms,
         error,
-        list: build_list(times.as_ref(), &log),
+        list: build_list(times.as_ref(), &log, active_period),
     };
     Ok(Html(page.render()?))
 }
@@ -148,13 +166,14 @@ pub async fn toggle(
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let today = Local::now().date_naive();
+    let (_, active_period) = active_period_today(&state, today).await?;
     let log = db::day_log(&state.pool, today).await?;
     let next = next_status(log.get(p.slug()).map(String::as_str));
     db::set_status(&state.pool, today, p.slug(), next).await?;
 
     let log = db::day_log(&state.pool, today).await?;
     let times = times_for(&state, today).await.ok();
-    Ok(Html(build_list(times.as_ref(), &log).render()?).into_response())
+    Ok(Html(build_list(times.as_ref(), &log, active_period).render()?).into_response())
 }
 
 #[cfg(test)]

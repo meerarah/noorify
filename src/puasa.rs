@@ -1,7 +1,7 @@
 //! Puasa page handlers.
 
 use crate::{
-    AppState, db,
+    AppState, cycle, db,
     fasting::{self, FastEntry, FastStatus, FastType},
     routes::AppError,
 };
@@ -41,6 +41,7 @@ pub struct PuasaPanel {
     cells: Vec<Option<Cell>>,
     selected: String,
     selected_label: String,
+    selected_in_period: bool,
     types: Vec<Choice>,
     statuses: Vec<Choice>,
     has_entry: bool,
@@ -50,6 +51,7 @@ pub struct PuasaPanel {
 #[template(path = "puasa.html")]
 pub struct PuasaPage {
     nav: &'static str,
+    period_enabled: bool,
     panel: PuasaPanel,
 }
 
@@ -87,15 +89,20 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
     let summary = fasting::qada_puasa(&db::all_fasts(&state.pool).await?);
     let entries = db::fasts_between(&state.pool, month, last).await?;
     let entry = db::fasts_between(&state.pool, selected, selected).await?.remove(&selected);
+    let period_enabled = db::period_enabled(&state.pool).await?;
+    let periods = if period_enabled { db::all_periods(&state.pool).await? } else { vec![] };
+    let selected_in_period = cycle::active_on(&periods, selected, today).is_some();
 
     // Monday-first calendar with leading blanks
     let blanks = month.weekday().num_days_from_monday() as usize;
     let mut cells: Vec<Option<Cell>> = (0..blanks).map(|_| None).collect();
     for d in month.iter_days().take_while(|d| *d <= last) {
         let e = entries.get(&d);
+        let in_period = cycle::active_on(&periods, d, today).is_some();
         let mut classes = String::from("day");
         if d == selected { classes += " selected"; }
         if d == today { classes += " today"; }
+        if in_period { classes += " period-day"; }
         if e.is_none() && fasting::is_mon_thu(d) { classes += " sunnah"; }
         cells.push(Some(Cell {
             day: d.day(),
@@ -138,6 +145,7 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
         cells,
         selected: selected.to_string(),
         selected_label: selected.format("%A, %-d %B").to_string(),
+        selected_in_period,
         types,
         statuses,
         has_entry: entry.is_some(),
@@ -156,8 +164,9 @@ fn resolve(q: &ViewQuery) -> (NaiveDate, NaiveDate) {
 /// Full page: GET /puasa
 pub async fn page(State(state): State<AppState>, Query(q): Query<ViewQuery>) -> Result<Html<String>, AppError> {
     let (month, selected) = resolve(&q);
+    let period_enabled = db::period_enabled(&state.pool).await?;
     let panel = build_panel(&state, month, selected).await?;
-    Ok(Html(PuasaPage { nav: "puasa", panel }.render()?))
+    Ok(Html(PuasaPage { nav: "puasa", period_enabled, panel }.render()?))
 }
 
 /// htmx partial: GET /puasa/panel (month navigation, selecting a day)

@@ -1,6 +1,6 @@
 //! SQLite database access.
 
-use crate::fasting::FastEntry;
+use crate::{cycle::PeriodRecord, fasting::FastEntry};
 use anyhow::Result;
 use chrono::NaiveDate;
 use sqlx::SqlitePool;
@@ -26,6 +26,129 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS settings (
+            key   TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS period_log (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            start_date TEXT NOT NULL,
+            end_date   TEXT,
+            flow       TEXT,
+            mood       TEXT,
+            symptoms   TEXT
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- Settings ----------
+
+pub async fn period_enabled(pool: &SqlitePool) -> Result<bool> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT value FROM settings WHERE key = 'period_enabled'")
+            .fetch_optional(pool)
+            .await?;
+    // Default ON so users can try it right away; can be turned off in Settings
+    Ok(row.map_or(true, |(v,)| v == "1"))
+}
+
+pub async fn set_period_enabled(pool: &SqlitePool, enabled: bool) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES ('period_enabled', ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(if enabled { "1" } else { "0" })
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- Period ----------
+
+pub async fn all_periods(pool: &SqlitePool) -> Result<Vec<PeriodRecord>> {
+    let rows: Vec<(i64, String, Option<String>, Option<String>, Option<String>, Option<String>)> =
+        sqlx::query_as(
+            "SELECT id, start_date, end_date, flow, mood, symptoms
+             FROM period_log ORDER BY start_date DESC",
+        )
+        .fetch_all(pool)
+        .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, start, end, flow, mood, symptoms)| {
+            Some(PeriodRecord {
+                id,
+                start_date: start.parse().ok()?,
+                end_date: end.and_then(|e| e.parse().ok()),
+                flow,
+                mood,
+                symptoms,
+            })
+        })
+        .collect())
+}
+
+pub async fn add_period(
+    pool: &SqlitePool,
+    start: NaiveDate,
+    end: Option<NaiveDate>,
+    flow: Option<&str>,
+    mood: Option<&str>,
+    symptoms: Option<&str>,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO period_log (start_date, end_date, flow, mood, symptoms)
+         VALUES (?, ?, ?, ?, ?)",
+    )
+    .bind(start.to_string())
+    .bind(end.map(|d| d.to_string()))
+    .bind(flow)
+    .bind(mood)
+    .bind(symptoms)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn end_period(pool: &SqlitePool, id: i64, end: NaiveDate) -> Result<()> {
+    sqlx::query("UPDATE period_log SET end_date = ? WHERE id = ?")
+        .bind(end.to_string())
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn update_period_notes(
+    pool: &SqlitePool,
+    id: i64,
+    flow: Option<&str>,
+    mood: Option<&str>,
+    symptoms: Option<&str>,
+) -> Result<()> {
+    sqlx::query("UPDATE period_log SET flow = ?, mood = ?, symptoms = ? WHERE id = ?")
+        .bind(flow)
+        .bind(mood)
+        .bind(symptoms)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_period(pool: &SqlitePool, id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM period_log WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
     Ok(())
 }
 

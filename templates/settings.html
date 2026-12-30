@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+
+{% block title %}Settings · Noorify{% endblock %}
+
+{% block content %}
+<header class="top">
+  <h1>⚙️ Settings</h1>
+</header>
+
+<section class="card stack-sm">
+  <div class="card-head">
+    <div>
+      <h2>Period &amp; Cycle Tracker</h2>
+      <p class="muted">Optional module for Muslimah users. Auto-pauses solat and tracks haid/istihadah.</p>
+    </div>
+  </div>
+  <form method="post" action="/settings/period">
+    <button type="submit" class="btn-primary">
+      {% if period_enabled %}Turn OFF Period Tracker{% else %}Turn ON Period Tracker{% endif %}
+    </button>
+  </form>
+</section>
+
+<section class="card stack-sm">
+  <h2>Privacy &amp; Fiqh</h2>
+  <p class="muted">All logs are stored locally in your SQLite database (<code>noorify.db</code>). Religious calculations follow the Syafi'i madhhab by default.</p>
+</section>
+{% endblock %}

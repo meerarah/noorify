@@ -32,10 +32,13 @@ cargo test   # run unit tests
 ```
 src/
   main.rs     # server setup, routes, shared state
-  routes.rs   # Solat HTTP handlers
-  puasa.rs    # Puasa & qada' HTTP handlers
+  routes.rs   # Solat HTTP handlers (auto-pauses during haid)
+  puasa.rs    # Puasa & qada' HTTP handlers (linked with cycle)
+  period.rs   # Period tracker & ML forecast HTTP handlers
+  settings.rs # Optional module toggles
   prayer.rs   # prayer times + next-prayer logic (unit tested)
   fasting.rs  # puasa & qada' rules (unit tested)
+  cycle.rs    # haid/istihadah rules + WMA & OLS ML forecasting (unit tested)
   db.rs       # SQLite queries
 templates/    # Askama HTML templates
 static/       # CSS + small JS (countdown)
@@ -44,7 +47,7 @@ static/       # CSS + small JS (countdown)
 ## Roadmap
 - [x] Solat dashboard: prayer times, countdown, daily tracking (htmx)
 - [x] Puasa & qada' tracker: calendar, auto qada' from missed/haid Ramadan days
-- [ ] Period tracker + cycle forecasting
+- [x] Period tracker + ML cycle forecasting (WMA + OLS regression), istihadah alert & auto-link to solat/puasa
 - [ ] User accounts
 - [ ] AI assistant with citations (RAG)
 - [ ] Deploy

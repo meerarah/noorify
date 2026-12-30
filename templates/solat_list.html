@@ -1,8 +1,27 @@
 <div id="solat-list">
   <div class="card-head">
     <h2>Solat today</h2>
-    <span class="muted">{{ done }}/5</span>
+    <span class="muted">
+      {% if let Some(a) = active_period %}
+        {% if !a.is_istihadah %}Paused (haid){% else %}{{ done }}/5{% endif %}
+      {% else %}
+        {{ done }}/5
+      {% endif %}
+    </span>
   </div>
+
+  {% if let Some(a) = active_period %}
+    {% if a.is_istihadah %}
+    <div class="banner warn">
+      ⚠️ Period Day {{ a.day_number }} (&gt;15 days = istihadah). Under Syafi'i fiqh, solat resumes.
+    </div>
+    {% else %}
+    <div class="banner pink">
+      🩸 Period active (Day {{ a.day_number }}) — Solat is paused and does not need to be replaced (qada').
+    </div>
+    {% endif %}
+  {% endif %}
+
   <ul class="prayers">
     {% for row in rows %}
     <li>
@@ -10,11 +29,23 @@
         <p class="name">{{ row.label }}</p>
         <p class="muted">{{ row.time }}</p>
       </div>
-      <button class="{{ row.btn_class }}"
-              hx-post="/solat/{{ row.slug }}"
-              hx-target="#solat-list"
-              hx-swap="outerHTML"
-              aria-label="Mark {{ row.label }}">{{ row.btn_text }}</button>
+      {% if let Some(a) = active_period %}
+        {% if !a.is_istihadah %}
+          <span class="status paused">Excused</span>
+        {% else %}
+          <button class="{{ row.btn_class }}"
+                  hx-post="/solat/{{ row.slug }}"
+                  hx-target="#solat-list"
+                  hx-swap="outerHTML"
+                  aria-label="Mark {{ row.label }}">{{ row.btn_text }}</button>
+        {% endif %}
+      {% else %}
+        <button class="{{ row.btn_class }}"
+                hx-post="/solat/{{ row.slug }}"
+                hx-target="#solat-list"
+                hx-swap="outerHTML"
+                aria-label="Mark {{ row.label }}">{{ row.btn_text }}</button>
+      {% endif %}
     </li>
     {% endfor %}
   </ul>

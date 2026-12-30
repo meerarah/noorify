@@ -1,8 +1,11 @@
+mod cycle;
 mod db;
 mod fasting;
+mod period;
 mod prayer;
 mod puasa;
 mod routes;
+mod settings;
 
 use axum::{
     Router,
@@ -47,6 +50,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/puasa", get(puasa::page))
         .route("/puasa/panel", get(puasa::panel))
         .route("/puasa/day/{date}", post(puasa::update_day))
+        .route("/period", get(period::page))
+        .route("/period/start", post(period::start_today))
+        .route("/period/{id}/end", post(period::end_today))
+        .route("/period/{id}/notes", post(period::save_notes))
+        .route("/period/add", post(period::add_custom))
+        .route("/period/{id}/delete", post(period::delete_entry))
+        .route("/settings", get(settings::page))
+        .route("/settings/period", post(settings::toggle_period))
         .nest_service("/static", ServeDir::new("static"))
         .with_state(state);
 
