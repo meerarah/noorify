@@ -10,21 +10,18 @@ mod prayer;
 mod puasa;
 mod rag;
 mod routes;
+mod session;
 mod settings;
 
 use axum::{
-    Router,
+    Router, middleware,
     routing::{get, post},
 };
 use chrono::NaiveDate;
 use prayer::PrayerTimes;
-use sqlx::{
-    SqlitePool,
-    sqlite::{SqliteConnectOptions, SqlitePoolOptions},
-};
+use sqlx::SqlitePool;
 use std::{
     collections::HashMap,
-    str::FromStr,
     sync::{Arc, Mutex},
 };
 use tower_http::services::ServeDir;
@@ -32,7 +29,8 @@ use tower_http::services::ServeDir;
 /// Shared state available to every request handler.
 #[derive(Clone)]
 pub struct AppState {
-    pub pool: SqlitePool,
+    pub data_dir: String,
+    pub pools: Arc<Mutex<HashMap<String, SqlitePool>>>,
     pub http: reqwest::Client,
     /// Today's prayer times, cached by (date, location_slug) so we don't call the API on every request.
     pub cache: Arc<Mutex<Option<(NaiveDate, String, PrayerTimes)>>>,
@@ -42,12 +40,11 @@ pub struct AppState {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    let opts = SqliteConnectOptions::from_str("sqlite:noorify.db")?.create_if_missing(true);
-    let pool = SqlitePoolOptions::new().connect_with(opts).await?;
-    db::migrate(&pool).await?;
+    let data_dir = std::env::var("DATA_DIR").unwrap_or_else(|_| "data".into());
 
     let state = AppState {
-        pool,
+        data_dir,
+        pools: Arc::new(Mutex::new(HashMap::new())),
         http: reqwest::Client::new(),
         cache: Arc::new(Mutex::new(None)),
         hijri_cache: Arc::new(Mutex::new(HashMap::new())),
@@ -84,12 +81,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/settings/export", get(settings::export_json))
         .route("/settings/delete-all", post(settings::delete_all))
         .nest_service("/static", ServeDir::new("static"))
+        .layer(middleware::from_fn_with_state(state.clone(), session::middleware))
         .with_state(state);
 
+    let host = std::env::var("HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
-    let addr = format!("127.0.0.1:{port}");
+    let addr = format!("{host}:{port}");
     let listener = tokio::net::TcpListener::bind(&addr).await?;
-    println!("✨ Noorify running at http://{addr}");
+    println!("Noorify running at http://{addr}");
     axum::serve(listener, app).await?;
     Ok(())
 }

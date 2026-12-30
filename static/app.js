@@ -99,3 +99,8 @@ window.perCancelSelect = () => {
   const m = card.dataset.month;
   if (window.htmx) htmx.ajax("GET", `/period/panel?month=${m}`, { target: "#period-panel", swap: "outerHTML" });
 };
+
+// Register PWA service worker for "Add to Home Screen"
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/static/sw.js").catch(() => {});
+}

@@ -1,9 +1,10 @@
 //! Settings: Prayer Location, optional Cycle Tracker, and tucked-away Privacy & Data.
 
-use crate::{AppState, db, prayer, routes::AppError};
+use crate::{db, prayer, routes::AppError, session::UserPool};
 use askama::Template;
 use axum::{
-    extract::{Form, Query, State},
+    Extension,
+    extract::{Form, Query},
     http::{HeaderValue, header},
     response::{Html, IntoResponse, Redirect, Response},
 };
@@ -35,11 +36,11 @@ pub struct LocationForm {
 }
 
 pub async fn page(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<SettingsQuery>,
 ) -> Result<Html<String>, AppError> {
-    let period_enabled = db::period_enabled(&state.pool).await?;
-    let current_loc = db::prayer_location(&state.pool).await?;
+    let period_enabled = db::period_enabled(&pool).await?;
+    let current_loc = db::prayer_location(&pool).await?;
     let locations = prayer::LOCATIONS
         .iter()
         .map(|l| LocationOption {
@@ -60,23 +61,23 @@ pub async fn page(
 }
 
 pub async fn set_location(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<LocationForm>,
 ) -> Result<Redirect, AppError> {
     let loc = prayer::find_location(&f.location);
-    db::set_prayer_location(&state.pool, loc.slug).await?;
+    db::set_prayer_location(&pool, loc.slug).await?;
     Ok(Redirect::to("/settings"))
 }
 
-pub async fn toggle_period(State(state): State<AppState>) -> Result<Redirect, AppError> {
-    let current = db::period_enabled(&state.pool).await?;
-    db::set_period_enabled(&state.pool, !current).await?;
+pub async fn toggle_period(Extension(UserPool(pool)): Extension<UserPool>) -> Result<Redirect, AppError> {
+    let current = db::period_enabled(&pool).await?;
+    db::set_period_enabled(&pool, !current).await?;
     Ok(Redirect::to("/settings"))
 }
 
 /// GET /settings/export — download all user data as JSON (SRS AUTH-05).
-pub async fn export_json(State(state): State<AppState>) -> Result<Response, AppError> {
-    let data = db::export_all_json(&state.pool).await?;
+pub async fn export_json(Extension(UserPool(pool)): Extension<UserPool>) -> Result<Response, AppError> {
+    let data = db::export_all_json(&pool).await?;
     let body = serde_json::to_string_pretty(&data)?;
     let mut res = body.into_response();
     res.headers_mut().insert(
@@ -91,7 +92,7 @@ pub async fn export_json(State(state): State<AppState>) -> Result<Response, AppE
 }
 
 /// POST /settings/delete-all — permanently wipe all user logs (SRS AUTH-06).
-pub async fn delete_all(State(state): State<AppState>) -> Result<Redirect, AppError> {
-    db::delete_all_data(&state.pool).await?;
+pub async fn delete_all(Extension(UserPool(pool)): Extension<UserPool>) -> Result<Redirect, AppError> {
+    db::delete_all_data(&pool).await?;
     Ok(Redirect::to("/settings?cleared=1"))
 }

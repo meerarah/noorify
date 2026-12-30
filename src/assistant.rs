@@ -7,14 +7,17 @@ use crate::{
     fasting::FastEntry,
     rag,
     routes::AppError,
+    session::UserPool,
 };
 use askama::Template;
 use axum::{
+    Extension,
     extract::{Form, State},
     response::Html,
 };
 use chrono::Local;
 use serde::Deserialize;
+use sqlx::SqlitePool;
 
 #[derive(Template)]
 #[template(path = "ai_panel.html")]
@@ -37,8 +40,8 @@ pub struct AskForm {
     message: String,
 }
 
-async fn build_panel(state: &AppState) -> anyhow::Result<AiPanel> {
-    let messages = db::all_chat(&state.pool).await?;
+async fn build_panel(pool: &SqlitePool) -> anyhow::Result<AiPanel> {
+    let messages = db::all_chat(pool).await?;
     let mode_label = if ai::gemini_api_key().is_some() {
         "Gemini + RAG"
     } else {
@@ -52,30 +55,31 @@ async fn build_panel(state: &AppState) -> anyhow::Result<AiPanel> {
 }
 
 /// GET /ai
-pub async fn page(State(state): State<AppState>) -> Result<Html<String>, AppError> {
-    let period_enabled = db::period_enabled(&state.pool).await?;
-    let panel = build_panel(&state).await?;
+pub async fn page(Extension(UserPool(pool)): Extension<UserPool>) -> Result<Html<String>, AppError> {
+    let period_enabled = db::period_enabled(&pool).await?;
+    let panel = build_panel(&pool).await?;
     Ok(Html(AiPage { nav: "ai", period_enabled, panel }.render()?))
 }
 
 /// POST /ai/ask — handle either a plain-language log command or a RAG fiqh question.
 pub async fn ask(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<AskForm>,
 ) -> Result<Html<String>, AppError> {
     let input = f.message.trim();
     if input.is_empty() {
-        return Ok(Html(build_panel(&state).await?.render()?));
+        return Ok(Html(build_panel(&pool).await?.render()?));
     }
 
-    db::add_chat(&state.pool, "user", input, &[]).await?;
+    db::add_chat(&pool, "user", input, &[]).await?;
 
     // Check if the user typed a plain-language log command first (SRS AI-04)
     if let Some(action) = ai::parse_quick_action(input) {
         let today = Local::now().date_naive();
         let reply = match action {
             QuickAction::StartPeriod { symptoms } => {
-                db::mark_period_day(&state.pool, today).await?;
+                db::mark_period_day(&pool, today).await?;
                 match symptoms {
                     Some(s) => format!(
                         "Logged period for today ({today}) with note: \"{s}\". Solat is paused automatically."
@@ -86,20 +90,20 @@ pub async fn ask(
                 }
             }
             QuickAction::EndPeriod => {
-                let periods = db::all_periods(&state.pool).await?;
+                let periods = db::all_periods(&pool).await?;
                 if cycle::active_on(&periods, today, today).is_some() {
-                    db::toggle_period_day(&state.pool, today).await?;
+                    db::toggle_period_day(&pool, today).await?;
                     format!("Unmarked today ({today}) as a period day.")
                 } else {
                     "Today is not marked as a period day.".into()
                 }
             }
             QuickAction::LogPrayer { prayer, status } => {
-                db::set_status(&state.pool, today, prayer.slug(), Some(status)).await?;
+                db::set_status(&pool, today, prayer.slug(), Some(status)).await?;
                 format!("Logged {} as '{}' for today.", prayer.label(), status)
             }
             QuickAction::LogFast { kind, status } => {
-                db::set_fast(&state.pool, today, Some(FastEntry { kind, status })).await?;
+                db::set_fast(&pool, today, Some(FastEntry { kind, status })).await?;
                 format!(
                     "Logged today's fast as {} ({}).",
                     kind.label(),
@@ -107,7 +111,7 @@ pub async fn ask(
                 )
             }
         };
-        db::add_chat(&state.pool, "action", &reply, &[]).await?;
+        db::add_chat(&pool, "action", &reply, &[]).await?;
     } else {
         // Otherwise answer with RAG + citations (Gemini if key is set, else local grounded RAG)
         let ans = ai::answer_question(&state.http, input).await;
@@ -115,14 +119,14 @@ pub async fn ask(
         if !ans.used_gemini && ai::gemini_api_key().is_none() {
             text.push_str("\n(Tip: add GEMINI_API_KEY in .env to enable live Gemini synthesis.)");
         }
-        db::add_chat(&state.pool, "assistant", &text, &ans.citations).await?;
+        db::add_chat(&pool, "assistant", &text, &ans.citations).await?;
     }
 
-    Ok(Html(build_panel(&state).await?.render()?))
+    Ok(Html(build_panel(&pool).await?.render()?))
 }
 
 /// POST /ai/clear
-pub async fn clear(State(state): State<AppState>) -> Result<Html<String>, AppError> {
-    db::clear_chat(&state.pool).await?;
-    Ok(Html(build_panel(&state).await?.render()?))
+pub async fn clear(Extension(UserPool(pool)): Extension<UserPool>) -> Result<Html<String>, AppError> {
+    db::clear_chat(&pool).await?;
+    Ok(Html(build_panel(&pool).await?.render()?))
 }

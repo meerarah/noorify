@@ -1,13 +1,15 @@
 //! Ibadah Extras: tabbed Zikir, Quran (Surah Sunat + daily diary + progress) & Sedekah.
 
-use crate::{AppState, db, routes::AppError};
+use crate::{db, routes::AppError, session::UserPool};
 use askama::Template;
 use axum::{
-    extract::{Form, Path, Query, State},
+    Extension,
+    extract::{Form, Path, Query},
     response::Html,
 };
 use chrono::{Datelike, Duration, Local, NaiveDate, Weekday};
 use serde::Deserialize;
+use sqlx::SqlitePool;
 
 const ZIKIR_PRESETS: &[(&str, &str, i64)] = &[
     ("subhanallah", "Subhanallah", 33),
@@ -149,14 +151,14 @@ fn surah_sunat_for(date: NaiveDate) -> Vec<SunatSurah> {
 }
 
 async fn build_panel(
-    state: &AppState,
+    pool: &SqlitePool,
     tab: &str,
     phrase_slug: &str,
     diary_day: NaiveDate,
     diary_saved: bool,
 ) -> anyhow::Result<IbadahPanel> {
     let today = Local::now().date_naive();
-    let counts = db::zikir_today(&state.pool, today).await?;
+    let counts = db::zikir_today(pool, today).await?;
     let zikir_total_today: i64 = counts.values().sum();
 
     let (sel_slug, sel_label, sel_target) = find_preset(phrase_slug);
@@ -174,11 +176,11 @@ async fn build_panel(
         })
         .collect();
 
-    let quran = db::get_quran(&state.pool).await?;
+    let quran = db::get_quran(pool).await?;
     let quran_pct = ((quran.page as f64 / 604.0) * 100.0).round() as i64;
-    let diary = db::get_quran_diary(&state.pool, diary_day).await?;
+    let diary = db::get_quran_diary(pool, diary_day).await?;
 
-    let sedekah = db::all_sedekah(&state.pool).await?;
+    let sedekah = db::all_sedekah(pool).await?;
     let month_prefix = today.format("%Y-%m").to_string();
     let mut week_rm = [0.0_f64; 4];
     let mut week_cnt = [0_usize; 4];
@@ -225,7 +227,7 @@ async fn build_panel(
         })
         .collect();
 
-    let solat_7d = db::solat_last_7_days(&state.pool, today).await?;
+    let solat_7d = db::solat_last_7_days(pool, today).await?;
 
     Ok(IbadahPanel {
         tab: tab.to_string(),
@@ -267,81 +269,81 @@ fn resolve_day(raw: Option<&str>) -> NaiveDate {
 }
 
 pub async fn page(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<PanelQuery>,
 ) -> Result<Html<String>, AppError> {
-    let period_enabled = db::period_enabled(&state.pool).await?;
+    let period_enabled = db::period_enabled(&pool).await?;
     let tab = clean_tab(q.tab.as_deref());
     let phrase = q.phrase.as_deref().unwrap_or("subhanallah");
     let day = resolve_day(q.day.as_deref());
-    let panel = build_panel(&state, &tab, phrase, day, false).await?;
+    let panel = build_panel(&pool, &tab, phrase, day, false).await?;
     Ok(Html(IbadahPage { nav: "ibadah", period_enabled, panel }.render()?))
 }
 
 pub async fn panel(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<PanelQuery>,
 ) -> Result<Html<String>, AppError> {
     let tab = clean_tab(q.tab.as_deref());
     let phrase = q.phrase.as_deref().unwrap_or("subhanallah");
     let day = resolve_day(q.day.as_deref());
-    Ok(Html(build_panel(&state, &tab, phrase, day, false).await?.render()?))
+    Ok(Html(build_panel(&pool, &tab, phrase, day, false).await?.render()?))
 }
 
 pub async fn zikir_tap(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<ZikirForm>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
     let (slug, _, _) = find_preset(&f.phrase);
     if f.delta == 0 {
-        db::reset_zikir(&state.pool, today, slug).await?;
+        db::reset_zikir(&pool, today, slug).await?;
     } else {
-        db::add_zikir(&state.pool, today, slug, f.delta).await?;
+        db::add_zikir(&pool, today, slug, f.delta).await?;
     }
-    Ok(Html(build_panel(&state, "zikir", slug, today, false).await?.render()?))
+    Ok(Html(build_panel(&pool, "zikir", slug, today, false).await?.render()?))
 }
 
 pub async fn quran_update(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<QuranForm>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
     let page = f.page.clamp(1, 604);
     // Standard 604-page Madinah Mushaf: ~20 pages per Juz
     let juz = ((page - 1) / 20 + 1).clamp(1, 30);
-    db::set_quran(&state.pool, juz, page, today).await?;
-    Ok(Html(build_panel(&state, "quran", "subhanallah", today, false).await?.render()?))
+    db::set_quran(&pool, juz, page, today).await?;
+    Ok(Html(build_panel(&pool, "quran", "subhanallah", today, false).await?.render()?))
 }
 
 pub async fn quran_diary_save(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<DiaryForm>,
 ) -> Result<Html<String>, AppError> {
     let day = resolve_day(Some(&f.date));
     let pages = f.pages_read.unwrap_or(0).max(0);
     let surah = f.surah.as_deref().unwrap_or("").trim();
     let notes = f.notes.as_deref().unwrap_or("").trim();
-    db::save_quran_diary(&state.pool, day, pages, surah, notes).await?;
-    Ok(Html(build_panel(&state, "quran", "subhanallah", day, true).await?.render()?))
+    db::save_quran_diary(&pool, day, pages, surah, notes).await?;
+    Ok(Html(build_panel(&pool, "quran", "subhanallah", day, true).await?.render()?))
 }
 
 pub async fn sedekah_add(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<SedekahForm>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
     if f.amount > 0.0 {
-        db::add_sedekah(&state.pool, today, f.amount, "Sedekah", "").await?;
+        db::add_sedekah(&pool, today, f.amount, "Sedekah", "").await?;
     }
-    Ok(Html(build_panel(&state, "sedekah", "subhanallah", today, false).await?.render()?))
+    Ok(Html(build_panel(&pool, "sedekah", "subhanallah", today, false).await?.render()?))
 }
 
 pub async fn sedekah_delete(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(id): Path<i64>,
 ) -> Result<Html<String>, AppError> {
     let today = Local::now().date_naive();
-    db::delete_sedekah(&state.pool, id).await?;
-    Ok(Html(build_panel(&state, "sedekah", "subhanallah", today, false).await?.render()?))
+    db::delete_sedekah(&pool, id).await?;
+    Ok(Html(build_panel(&pool, "sedekah", "subhanallah", today, false).await?.render()?))
 }

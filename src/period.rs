@@ -1,19 +1,21 @@
 //! Period tracker & ML cycle forecasting — simple tap-to-log calendar.
 
 use crate::{
-    AppState,
     cycle::{self, ActivePeriod},
     db,
     routes::AppError,
+    session::UserPool,
 };
 use askama::Template;
 use axum::{
-    extract::{Form, Path, Query, State},
+    Extension,
+    extract::{Form, Path, Query},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
 use chrono::{Datelike, Duration, Local, Months, NaiveDate};
 use serde::Deserialize;
+use sqlx::SqlitePool;
 
 const MONTH_NAMES: [&str; 12] = [
     "January", "February", "March", "April", "May", "June",
@@ -108,9 +110,9 @@ fn resolve_month(q: &ViewQuery) -> NaiveDate {
     }
 }
 
-async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<PeriodPanel> {
+async fn build_panel(pool: &SqlitePool, month: NaiveDate) -> anyhow::Result<PeriodPanel> {
     let today = Local::now().date_naive();
-    let periods = db::all_periods(&state.pool).await?;
+    let periods = db::all_periods(pool).await?;
     let active = cycle::active_on(&periods, today, today);
     let raw_forecast = cycle::forecast(&periods);
 
@@ -259,43 +261,43 @@ async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<Perio
 
 /// GET /period
 pub async fn page(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
-    let period_enabled = db::period_enabled(&state.pool).await?;
-    let panel = build_panel(&state, resolve_month(&q)).await?;
+    let period_enabled = db::period_enabled(&pool).await?;
+    let panel = build_panel(&pool, resolve_month(&q)).await?;
     Ok(Html(PeriodPage { nav: "period", period_enabled, panel }.render()?))
 }
 
 /// GET /period/panel — htmx month/year navigation.
 pub async fn panel(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
-    Ok(Html(build_panel(&state, resolve_month(&q)).await?.render()?))
+    Ok(Html(build_panel(&pool, resolve_month(&q)).await?.render()?))
 }
 
 /// POST /period/toggle/{date} — tap any calendar date to mark/unmark it instantly.
 pub async fn toggle_day(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(date_str): Path<String>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Response, AppError> {
     let Ok(date) = date_str.parse::<NaiveDate>() else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    db::toggle_period_day(&state.pool, date).await?;
+    db::toggle_period_day(&pool, date).await?;
     let month = if q.month.is_some() || q.year.is_some() {
         resolve_month(&q)
     } else {
         date.with_day(1).unwrap()
     };
-    Ok(Html(build_panel(&state, month).await?.render()?).into_response())
+    Ok(Html(build_panel(&pool, month).await?.render()?).into_response())
 }
 
 /// POST /period/batch — save all selected period dates for a month at once.
 pub async fn save_batch(
-    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<BatchPeriodForm>,
 ) -> Result<Html<String>, AppError> {
     let month = resolve_month(&ViewQuery { month: Some(f.month), ..Default::default() });
@@ -305,6 +307,6 @@ pub async fn save_batch(
         .split(',')
         .filter_map(|s| s.trim().parse::<NaiveDate>().ok())
         .collect();
-    db::sync_period_month(&state.pool, month, last, &selected).await?;
-    Ok(Html(build_panel(&state, month).await?.render()?))
+    db::sync_period_month(&pool, month, last, &selected).await?;
+    Ok(Html(build_panel(&pool, month).await?.render()?))
 }

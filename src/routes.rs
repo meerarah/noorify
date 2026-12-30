@@ -5,14 +5,17 @@ use crate::{
     cycle::{self, ActivePeriod},
     db,
     prayer::{self, Prayer, PrayerTimes},
+    session::UserPool,
 };
 use askama::Template;
 use axum::{
+    Extension,
     extract::{Path, State},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
 use chrono::{Local, NaiveDate};
+use sqlx::SqlitePool;
 use std::collections::HashMap;
 
 // Location coordinates are resolved dynamically from `prayer::LOCATIONS`.
@@ -121,21 +124,24 @@ fn build_list(
     SolatList { rows, done, active_period }
 }
 
-async fn active_period_today(state: &AppState, today: NaiveDate) -> anyhow::Result<(bool, Option<ActivePeriod>)> {
-    let enabled = db::period_enabled(&state.pool).await?;
+async fn active_period_today(pool: &SqlitePool, today: NaiveDate) -> anyhow::Result<(bool, Option<ActivePeriod>)> {
+    let enabled = db::period_enabled(pool).await?;
     if !enabled {
         return Ok((false, None));
     }
-    let periods = db::all_periods(&state.pool).await?;
+    let periods = db::all_periods(pool).await?;
     Ok((true, cycle::active_on(&periods, today, today)))
 }
 
-pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+pub async fn index(
+    State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
+) -> Result<Html<String>, AppError> {
     let now = Local::now();
     let today = now.date_naive();
-    let log = db::day_log(&state.pool, today).await?;
-    let (period_enabled, active_period) = active_period_today(&state, today).await?;
-    let loc_slug = db::prayer_location(&state.pool).await?;
+    let log = db::day_log(&pool, today).await?;
+    let (period_enabled, active_period) = active_period_today(&pool, today).await?;
+    let loc_slug = db::prayer_location(&pool).await?;
     let loc = prayer::find_location(&loc_slug);
 
     let (times, error) = match times_for(&state, today, &loc_slug).await {
@@ -155,7 +161,7 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
         None => (String::new(), 0),
     };
 
-    let daily = db::solat_daily_counts(&state.pool, today, 7).await?;
+    let daily = db::solat_daily_counts(&pool, today, 7).await?;
     let week_total: i64 = daily.iter().map(|(_, c)| *c).sum();
     let week_bars: Vec<SolatDayBar> = daily
         .into_iter()
@@ -184,19 +190,20 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
 /// htmx endpoint: cycle a prayer's status and return the updated list.
 pub async fn toggle(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(slug): Path<String>,
 ) -> Result<Response, AppError> {
     let Ok(p) = slug.parse::<Prayer>() else {
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let today = Local::now().date_naive();
-    let (_, active_period) = active_period_today(&state, today).await?;
-    let log = db::day_log(&state.pool, today).await?;
+    let (_, active_period) = active_period_today(&pool, today).await?;
+    let log = db::day_log(&pool, today).await?;
     let next = next_status(log.get(p.slug()).map(String::as_str));
-    db::set_status(&state.pool, today, p.slug(), next).await?;
+    db::set_status(&pool, today, p.slug(), next).await?;
 
-    let log = db::day_log(&state.pool, today).await?;
-    let loc_slug = db::prayer_location(&state.pool).await?;
+    let log = db::day_log(&pool, today).await?;
+    let loc_slug = db::prayer_location(&pool).await?;
     let times = times_for(&state, today, &loc_slug).await.ok();
     Ok(Html(build_list(times.as_ref(), &log, active_period).render()?).into_response())
 }

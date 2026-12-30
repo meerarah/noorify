@@ -7,15 +7,18 @@ use crate::{
     hijri::{self, HijriDate},
     prayer::Prayer,
     routes::AppError,
+    session::UserPool,
 };
 use askama::Template;
 use axum::{
+    Extension,
     extract::{Form, Path, Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
 use chrono::{Datelike, Local, Months, NaiveDate};
 use serde::Deserialize;
+use sqlx::SqlitePool;
 use std::collections::HashMap;
 
 pub struct Cell {
@@ -166,6 +169,7 @@ fn hijri_on(map: &HashMap<NaiveDate, HijriDate>, d: NaiveDate) -> HijriDate {
 
 async fn build_panel(
     state: &AppState,
+    pool: &SqlitePool,
     tab: &str,
     month: NaiveDate,
     selected: NaiveDate,
@@ -178,7 +182,7 @@ async fn build_panel(
     let h_map = hijri_month(state, month.year(), month.month()).await;
 
     // Qada' Puasa checklist (Ramadan-specific missed days)
-    let qada_days = db::all_qada_puasa_days(&state.pool).await?;
+    let qada_days = db::all_qada_puasa_days(pool).await?;
     let qada_map: HashMap<NaiveDate, bool> = qada_days.iter().copied().collect();
     let owed = qada_days.len();
     let replaced = qada_days.iter().filter(|(_, r)| *r).count();
@@ -225,10 +229,10 @@ async fn build_panel(
         })
         .collect();
 
-    let entries = db::fasts_between(&state.pool, month, last).await?;
-    let period_enabled = db::period_enabled(&state.pool).await?;
+    let entries = db::fasts_between(pool, month, last).await?;
+    let period_enabled = db::period_enabled(pool).await?;
     let periods = if period_enabled {
-        db::all_periods(&state.pool).await?
+        db::all_periods(pool).await?
     } else {
         vec![]
     };
@@ -282,7 +286,7 @@ async fn build_panel(
         }
     }
 
-    let qada_counts = db::qada_solat_counts(&state.pool).await?;
+    let qada_counts = db::qada_solat_counts(pool).await?;
     let qada_prayers = Prayer::ALL
         .into_iter()
         .map(|p| QadaPrayerRow {
@@ -292,7 +296,7 @@ async fn build_panel(
         })
         .collect();
 
-    let missed_list = db::missed_prayers(&state.pool)
+    let missed_list = db::missed_prayers(pool)
         .await?
         .into_iter()
         .filter_map(|(date, slug)| {
@@ -311,7 +315,7 @@ async fn build_panel(
         replaced,
         owed,
         qada_puasa_pct,
-        total_qada_solat: db::total_qada_solat(&state.pool).await?,
+        total_qada_solat: db::total_qada_solat(pool).await?,
         month: month.format("%Y-%m").to_string(),
         month_label: month.format("%B %Y").to_string(),
         prev_month: (month - Months::new(1)).format("%Y-%m").to_string(),
@@ -346,33 +350,36 @@ fn resolve(q: &ViewQuery) -> (String, NaiveDate, NaiveDate, i32) {
 /// Full page: GET /puasa
 pub async fn page(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
     let (tab, month, selected, ramadan_year) = resolve(&q);
-    let period_enabled = db::period_enabled(&state.pool).await?;
-    let panel = build_panel(&state, &tab, month, selected, ramadan_year).await?;
+    let period_enabled = db::period_enabled(&pool).await?;
+    let panel = build_panel(&state, &pool, &tab, month, selected, ramadan_year).await?;
     Ok(Html(PuasaPage { nav: "puasa", period_enabled, panel }.render()?))
 }
 
 /// htmx partial: GET /puasa/panel
 pub async fn panel(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Html<String>, AppError> {
     let (tab, month, selected, ramadan_year) = resolve(&q);
-    Ok(Html(build_panel(&state, &tab, month, selected, ramadan_year).await?.render()?))
+    Ok(Html(build_panel(&state, &pool, &tab, month, selected, ramadan_year).await?.render()?))
 }
 
 /// htmx: POST /puasa/day/{date}
 pub async fn update_day(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(date): Path<String>,
     Form(f): Form<DayForm>,
 ) -> Result<Response, AppError> {
     let Ok(date) = date.parse::<NaiveDate>() else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    let current = db::fasts_between(&state.pool, date, date).await?.remove(&date);
+    let current = db::fasts_between(&pool, date, date).await?.remove(&date);
 
     let new = if f.clear.is_some() {
         None
@@ -390,28 +397,29 @@ pub async fn update_day(
             .unwrap_or(FastStatus::Fasted);
         kind.map(|kind| FastEntry { kind, status }).or(current)
     };
-    db::set_fast(&state.pool, date, new).await?;
+    db::set_fast(&pool, date, new).await?;
 
     let today = Local::now().date_naive();
     let ramadan_year = hijri::latest_ramadan_year(today);
-    let panel = build_panel(&state, "puasa", date.with_day(1).unwrap(), date, ramadan_year).await?;
+    let panel = build_panel(&state, &pool, "puasa", date.with_day(1).unwrap(), date, ramadan_year).await?;
     Ok(Html(panel.render()?).into_response())
 }
 
 /// htmx: POST /puasa/qada-puasa/day/{date} — tap a Ramadan day to add/remove it from Qada' checklist.
 pub async fn toggle_qada_puasa_day(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(date_str): Path<String>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Response, AppError> {
     let Ok(date) = date_str.parse::<NaiveDate>() else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    db::toggle_qada_puasa_day(&state.pool, date).await?;
+    db::toggle_qada_puasa_day(&pool, date).await?;
     let today = Local::now().date_naive();
     let ramadan_year = q.ramadan.unwrap_or_else(|| hijri::gregorian_to_hijri(date).year);
     Ok(Html(
-        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
+        build_panel(&state, &pool, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )
@@ -421,6 +429,7 @@ pub async fn toggle_qada_puasa_day(
 /// htmx: POST /puasa/qada-puasa/batch — save all selected Ramadan missed dates at once.
 pub async fn save_qada_puasa_batch(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Form(f): Form<BatchQadaForm>,
 ) -> Result<Html<String>, AppError> {
     let ram_dates: Vec<NaiveDate> = hijri::ramadan_dates(f.ramadan)
@@ -432,10 +441,10 @@ pub async fn save_qada_puasa_batch(
         .split(',')
         .filter_map(|s| s.trim().parse::<NaiveDate>().ok())
         .collect();
-    db::sync_qada_puasa_ramadan(&state.pool, &ram_dates, &selected).await?;
+    db::sync_qada_puasa_ramadan(&pool, &ram_dates, &selected).await?;
     let today = Local::now().date_naive();
     Ok(Html(
-        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, f.ramadan)
+        build_panel(&state, &pool, "qada_puasa", today.with_day(1).unwrap(), today, f.ramadan)
             .await?
             .render()?,
     ))
@@ -444,17 +453,18 @@ pub async fn save_qada_puasa_batch(
 /// htmx: POST /puasa/qada-puasa/tick/{date} — tick/untick a checklist item as replaced (ganti).
 pub async fn tick_qada_puasa(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(date_str): Path<String>,
     Query(q): Query<ViewQuery>,
 ) -> Result<Response, AppError> {
     let Ok(date) = date_str.parse::<NaiveDate>() else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    db::toggle_qada_puasa_replaced(&state.pool, date).await?;
+    db::toggle_qada_puasa_replaced(&pool, date).await?;
     let today = Local::now().date_naive();
     let ramadan_year = q.ramadan.unwrap_or_else(|| hijri::latest_ramadan_year(today));
     Ok(Html(
-        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
+        build_panel(&state, &pool, "qada_puasa", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )
@@ -464,6 +474,7 @@ pub async fn tick_qada_puasa(
 /// htmx: POST /puasa/qada-solat/{prayer} — adjust past qada' solat counter (+1 / -1).
 pub async fn adjust_qada_solat(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path(slug): Path<String>,
     Form(f): Form<DeltaForm>,
 ) -> Result<Response, AppError> {
@@ -471,11 +482,11 @@ pub async fn adjust_qada_solat(
         return Ok(StatusCode::NOT_FOUND.into_response());
     };
     let delta = f.delta.clamp(-1, 1);
-    db::adjust_qada_solat(&state.pool, p.slug(), delta).await?;
+    db::adjust_qada_solat(&pool, p.slug(), delta).await?;
     let today = Local::now().date_naive();
     let ramadan_year = hijri::latest_ramadan_year(today);
     Ok(Html(
-        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
+        build_panel(&state, &pool, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )
@@ -485,16 +496,17 @@ pub async fn adjust_qada_solat(
 /// htmx: POST /puasa/qada-solat/replace/{date}/{prayer} — mark a missed prayer as replaced.
 pub async fn replace_missed_prayer(
     State(state): State<AppState>,
+    Extension(UserPool(pool)): Extension<UserPool>,
     Path((date_str, slug)): Path<(String, String)>,
 ) -> Result<Response, AppError> {
     let (Ok(date), Ok(p)) = (date_str.parse::<NaiveDate>(), slug.parse::<Prayer>()) else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    db::set_status(&state.pool, date, p.slug(), Some("done")).await?;
+    db::set_status(&pool, date, p.slug(), Some("done")).await?;
     let today = Local::now().date_naive();
     let ramadan_year = hijri::latest_ramadan_year(today);
     Ok(Html(
-        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
+        build_panel(&state, &pool, "qada_solat", today.with_day(1).unwrap(), today, ramadan_year)
             .await?
             .render()?,
     )

@@ -4,6 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#b6438a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Noorify">
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="apple-touch-icon" href="/static/icon.svg">
+  <link rel="manifest" href="/static/manifest.json">
   <title>{% block title %}Noorify{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -14,7 +20,10 @@
 <body>
   <div class="app-shell">
     <aside class="sidebar">
-      <a href="/" class="brand">Noorify</a>
+      <a href="/" class="brand">
+        <img src="/static/icon.svg" alt="" class="brand-logo">
+        Noorify
+      </a>
       <nav class="nav-links">
         <a href="/" {% if nav == "solat" %}class="active"{% endif %}>
           <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>

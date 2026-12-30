@@ -1,0 +1,19 @@
+{
+  "name": "Noorify",
+  "short_name": "Noorify",
+  "description": "Your daily ibadah and cycle companion — solat, puasa, qada', cycle forecasting and fiqh Q&A.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFEBF2",
+  "theme_color": "#B6438A",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

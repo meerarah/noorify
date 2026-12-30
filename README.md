@@ -50,10 +50,17 @@ static/        # CSS + small JS (countdown)
 ```
 
 ## Roadmap
-- [x] Solat dashboard: prayer times, countdown, daily tracking (htmx)
-- [x] Puasa & qada' tracker: calendar, auto qada' from missed/haid Ramadan days
-- [x] Period tracker + ML cycle forecasting (WMA + OLS regression), istihadah alert & auto-link to solat/puasa
-- [x] AI assistant with citations (BM25 RAG + Gemini API + eval suite) & plain-language logging
-- [x] Ibadah extras: digital zikir counter, Quran progress, personal sedekah log & weekly stats
-- [x] Privacy & data ownership: JSON export, delete-all data, system design doc
-- [ ] Deploy (Docker / Fly.io / Render)
+- [x] Solat dashboard: JAKIM prayer times by Malaysian state, countdown, 7-day consistency chart
+- [x] Puasa & Qada' tracker: Hijri calendar (Aladhan API + offline fallback), monthly Puasa Sunat list, Ramadan-only Qada' Puasa checklist, Qada' Solat tracker
+- [x] Period tracker + ML cycle forecasting (WMA + OLS regression), trend chart, istihadah alert & auto-link to solat/puasa
+- [x] Ibadah extras: Zikir circular progress ring, Surah Sunat & per-day Quran diary, monthly Sedekah bar chart
+- [x] AI assistant with citations (BM25 RAG + Gemini API + Recall@2 eval suite) & plain-language logging
+- [x] Zero-login anonymous cookie persistence (`noorify_uid`), PWA Add-to-Home-Screen, custom logo, JSON backup
+- [x] Production `Dockerfile` & GitHub Actions CI
+
+## Deploy (Docker / Fly.io / Render / Railway)
+```bash
+docker build -t noorify .
+docker run -p 3000:3000 -v noorify_data:/app/data -e GEMINI_API_KEY=your_key noorify
+```
+Once deployed over HTTPS, users on iOS/Android can tap **Share → Add to Home Screen** to install Noorify as a standalone app.

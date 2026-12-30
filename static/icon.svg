@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <!-- Vintage Rose rounded app icon background -->
+  <rect width="512" height="512" rx="112" fill="#B6438A"/>
+  <!-- Soft inner framing ring -->
+  <rect x="36" y="36" width="440" height="440" rx="84" fill="#D462A9" fill-opacity="0.28"/>
+  <!-- Crescent moon in Petal Whisper -->
+  <path d="M292 126C212 126 148 190 148 270C148 350 212 414 292 414C334 414 371 396 398 367C376 376 352 381 327 381C255 381 196 322 196 250C196 196 229 149 276 129C281 127 286 126 292 126Z" fill="#FFEBF2"/>
+  <!-- Four-point star (noor / light) in Tea Rose & Petal Whisper -->
+  <path d="M332 152L344 192L384 204L344 216L332 256L320 216L280 204L320 192L332 152Z" fill="#FFCCEB"/>
+  <circle cx="376" cy="272" r="10" fill="#FFADE0"/>
+  <circle cx="292" cy="144" r="7" fill="#FFADE0"/>
+</svg>
