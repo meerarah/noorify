@@ -536,6 +536,25 @@ pub async fn set_period_enabled(pool: &SqlitePool, enabled: bool) -> Result<()> 
     Ok(())
 }
 
+pub async fn prayer_location(pool: &SqlitePool) -> Result<String> {
+    let row: Option<(String,)> =
+        sqlx::query_as("SELECT value FROM settings WHERE key = 'prayer_location'")
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map_or_else(|| "kl".into(), |(v,)| v))
+}
+
+pub async fn set_prayer_location(pool: &SqlitePool, slug: &str) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES ('prayer_location', ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(slug)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
 // ---------- Period (tap-to-toggle dates, auto-grouped into cycles) ----------
 
 pub async fn all_period_days(pool: &SqlitePool) -> Result<Vec<NaiveDate>> {

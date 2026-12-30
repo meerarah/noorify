@@ -15,9 +15,7 @@ use axum::{
 use chrono::{Local, NaiveDate};
 use std::collections::HashMap;
 
-// Default location: Kuala Lumpur
-const LAT: f64 = 3.139;
-const LNG: f64 = 101.6869;
+// Location coordinates are resolved dynamically from `prayer::LOCATIONS`.
 
 /// Wraps any error into a 500 response.
 pub struct AppError(anyhow::Error);
@@ -83,15 +81,16 @@ fn next_status(current: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// Get today's times, from the in-memory cache if possible.
-async fn times_for(state: &AppState, date: NaiveDate) -> anyhow::Result<PrayerTimes> {
-    if let Some((d, t)) = state.cache.lock().unwrap().as_ref() {
-        if *d == date {
+/// Get today's times for the user's selected location, from cache if possible.
+async fn times_for(state: &AppState, date: NaiveDate, loc_slug: &str) -> anyhow::Result<PrayerTimes> {
+    if let Some((d, slug, t)) = state.cache.lock().unwrap().as_ref() {
+        if *d == date && slug == loc_slug {
             return Ok(t.clone());
         }
     }
-    let t = prayer::fetch(&state.http, LAT, LNG, date).await?;
-    *state.cache.lock().unwrap() = Some((date, t.clone()));
+    let loc = prayer::find_location(loc_slug);
+    let t = prayer::fetch(&state.http, loc.lat, loc.lng, date).await?;
+    *state.cache.lock().unwrap() = Some((date, loc.slug.to_string(), t.clone()));
     Ok(t)
 }
 
@@ -136,8 +135,10 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
     let today = now.date_naive();
     let log = db::day_log(&state.pool, today).await?;
     let (period_enabled, active_period) = active_period_today(&state, today).await?;
+    let loc_slug = db::prayer_location(&state.pool).await?;
+    let loc = prayer::find_location(&loc_slug);
 
-    let (times, error) = match times_for(&state, today).await {
+    let (times, error) = match times_for(&state, today, &loc_slug).await {
         Ok(t) => (Some(t), None),
         Err(e) => (None, Some(format!("Couldn't load prayer times: {e}"))),
     };
@@ -169,7 +170,7 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
     let page = IndexPage {
         nav: "solat",
         period_enabled,
-        date_label: now.format("%A, %-d %b").to_string(),
+        date_label: format!("{} · {}", loc.label, now.format("%A, %-d %b")),
         next_label,
         next_at_ms,
         error,
@@ -195,7 +196,8 @@ pub async fn toggle(
     db::set_status(&state.pool, today, p.slug(), next).await?;
 
     let log = db::day_log(&state.pool, today).await?;
-    let times = times_for(&state, today).await.ok();
+    let loc_slug = db::prayer_location(&state.pool).await?;
+    let times = times_for(&state, today, &loc_slug).await.ok();
     Ok(Html(build_list(times.as_ref(), &log, active_period).render()?).into_response())
 }
 

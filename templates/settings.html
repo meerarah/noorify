@@ -8,15 +8,28 @@
 </header>
 
 {% if cleared %}
-<div class="banner pink">All personal logs have been permanently deleted.</div>
+<div class="banner pink">All personal records have been cleared.</div>
 {% endif %}
 
 <section class="card">
   <ul class="list">
     <li>
       <div>
+        <p class="name">Prayer Location</p>
+        <p class="muted">JAKIM prayer times for your area</p>
+      </div>
+      <form method="post" action="/settings/location">
+        <select name="location" aria-label="Prayer location" onchange="this.form.submit()" style="width:auto">
+          {% for loc in locations %}
+          <option value="{{ loc.slug }}" {% if loc.selected %}selected{% endif %}>{{ loc.label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+    </li>
+    <li>
+      <div>
         <p class="name">Cycle Tracker</p>
-        <p class="muted">Optional module for haid, istihadah &amp; forecasting</p>
+        <p class="muted">Show or hide period &amp; haid tracking</p>
       </div>
       <form method="post" action="/settings/period">
         <button type="submit" class="btn-primary">
@@ -24,22 +37,28 @@
         </button>
       </form>
     </li>
+  </ul>
+</section>
+
+<details class="card">
+  <summary class="summary-toggle">Privacy &amp; Data</summary>
+  <ul class="list" style="margin-top:.5rem">
     <li>
       <div>
-        <p class="name">Export Data</p>
-        <p class="muted">Download all logs as JSON</p>
+        <p class="name">Download Backup</p>
+        <p class="muted">Save a copy of your Noorify records</p>
       </div>
-      <a href="/settings/export" class="chip" style="text-decoration:none">Export JSON</a>
+      <a href="/settings/export" class="chip" style="text-decoration:none">Download</a>
     </li>
     <li>
       <div>
-        <p class="name">Delete All Data</p>
-        <p class="muted">Permanently erase local database</p>
+        <p class="name">Reset All Records</p>
+        <p class="muted">Clear all saved logs from this device</p>
       </div>
-      <form method="post" action="/settings/delete-all" onsubmit="return confirm('Permanently delete ALL your Noorify logs?');">
-        <button type="submit" class="btn-danger">Delete</button>
+      <form method="post" action="/settings/delete-all" onsubmit="return confirm('Clear all your Noorify records?');">
+        <button type="submit" class="btn-danger">Reset</button>
       </form>
     </li>
   </ul>
-</section>
+</details>
 {% endblock %}

@@ -34,8 +34,8 @@ use tower_http::services::ServeDir;
 pub struct AppState {
     pub pool: SqlitePool,
     pub http: reqwest::Client,
-    /// Today's prayer times, cached so we don't call the API on every request.
-    pub cache: Arc<Mutex<Option<(NaiveDate, PrayerTimes)>>>,
+    /// Today's prayer times, cached by (date, location_slug) so we don't call the API on every request.
+    pub cache: Arc<Mutex<Option<(NaiveDate, String, PrayerTimes)>>>,
     /// Hijri calendar cache keyed by (year, month).
     pub hijri_cache: Arc<Mutex<HashMap<(i32, u32), HashMap<NaiveDate, hijri::HijriDate>>>>,
 }
@@ -79,6 +79,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/ibadah/sedekah", post(ibadah::sedekah_add))
         .route("/ibadah/sedekah/{id}/delete", post(ibadah::sedekah_delete))
         .route("/settings", get(settings::page))
+        .route("/settings/location", post(settings::set_location))
         .route("/settings/period", post(settings::toggle_period))
         .route("/settings/export", get(settings::export_json))
         .route("/settings/delete-all", post(settings::delete_all))
