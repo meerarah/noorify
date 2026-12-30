@@ -4,6 +4,7 @@
 use crate::{
     AppState, cycle, db,
     fasting::{self, FastEntry, FastStatus, FastType},
+    hijri::{self, DayFast, HijriDate},
     prayer::Prayer,
     routes::AppError,
 };
@@ -15,6 +16,7 @@ use axum::{
 };
 use chrono::{Datelike, Local, Months, NaiveDate};
 use serde::Deserialize;
+use std::collections::HashMap;
 
 pub struct Cell {
     day: u32,
@@ -35,6 +37,15 @@ pub struct MissedPrayerItem {
     label: &'static str,
 }
 
+pub struct MonthFastRow {
+    date: String,
+    date_label: String,
+    hijri_label: String,
+    names: String,
+    category: &'static str,
+    logged: bool,
+}
+
 #[derive(Template)]
 #[template(path = "puasa_panel.html")]
 pub struct PuasaPanel {
@@ -51,8 +62,12 @@ pub struct PuasaPanel {
     cells: Vec<Option<Cell>>,
     selected: String,
     selected_label: String,
+    selected_hijri: String,
+    selected_fasts: Vec<DayFast>,
+    selected_is_haram: bool,
     selected_in_period: bool,
     has_entry: bool,
+    month_fasts: Vec<MonthFastRow>,
     qada_prayers: Vec<QadaPrayerRow>,
     missed_list: Vec<MissedPrayerItem>,
 }
@@ -105,6 +120,28 @@ fn parse_month(s: Option<&str>, fallback: NaiveDate) -> NaiveDate {
         .unwrap_or_else(|| fallback.with_day(1).unwrap())
 }
 
+async fn hijri_month(state: &AppState, year: i32, month: u32) -> HashMap<NaiveDate, HijriDate> {
+    if let Some(cached) = state.hijri_cache.lock().unwrap().get(&(year, month)).cloned() {
+        return cached;
+    }
+    if let Ok(fetched) = hijri::fetch_month(&state.http, year, month).await {
+        if !fetched.is_empty() {
+            state
+                .hijri_cache
+                .lock()
+                .unwrap()
+                .insert((year, month), fetched.clone());
+            return fetched;
+        }
+    }
+    // Offline fallback: compute via tabular Islamic calendar
+    HashMap::new()
+}
+
+fn hijri_on(map: &HashMap<NaiveDate, HijriDate>, d: NaiveDate) -> HijriDate {
+    map.get(&d).copied().unwrap_or_else(|| hijri::gregorian_to_hijri(d))
+}
+
 async fn build_panel(
     state: &AppState,
     tab: &str,
@@ -115,6 +152,7 @@ async fn build_panel(
     let next = month + Months::new(1);
     let last = next.pred_opt().unwrap();
 
+    let h_map = hijri_month(state, month.year(), month.month()).await;
     let summary = fasting::qada_puasa(&db::all_fasts(&state.pool).await?);
     let qada_puasa_pct = if summary.owed == 0 {
         100
@@ -136,9 +174,15 @@ async fn build_panel(
 
     let blanks = month.weekday().num_days_from_monday() as usize;
     let mut cells: Vec<Option<Cell>> = (0..blanks).map(|_| None).collect();
+    let mut month_fasts = Vec::new();
+
     for d in month.iter_days().take_while(|d| *d <= last) {
         let e = entries.get(&d);
+        let h = hijri_on(&h_map, d);
+        let day_fasts = hijri::fasts_on(d, h);
         let in_period = cycle::active_on(&periods, d, today).is_some();
+        let has_sunat = day_fasts.iter().any(|f| f.category == "sunat");
+
         let mut classes = String::from("day");
         if d == selected {
             classes += " selected";
@@ -149,7 +193,7 @@ async fn build_panel(
         if in_period {
             classes += " period-day";
         }
-        if e.is_none() && fasting::is_mon_thu(d) {
+        if e.is_none() && has_sunat {
             classes += " sunnah";
         }
         cells.push(Some(Cell {
@@ -158,7 +202,28 @@ async fn build_panel(
             classes,
             dot: e.map_or("", |e| dot_class(e.status)),
         }));
+
+        if !day_fasts.is_empty() {
+            let names = day_fasts
+                .iter()
+                .map(|f| f.name)
+                .collect::<Vec<_>>()
+                .join(" · ");
+            let category = day_fasts[0].category;
+            month_fasts.push(MonthFastRow {
+                date: d.to_string(),
+                date_label: d.format("%-d %b (%a)").to_string(),
+                hijri_label: format!("{} {}", h.day, h.month_name()),
+                names,
+                category,
+                logged: e.is_some_and(|en| en.status == FastStatus::Fasted),
+            });
+        }
     }
+
+    let sel_h = hijri_on(&h_map, selected);
+    let selected_fasts = hijri::fasts_on(selected, sel_h);
+    let selected_is_haram = selected_fasts.iter().any(|f| f.category == "haram");
 
     let qada_counts = db::qada_solat_counts(&state.pool).await?;
     let qada_prayers = Prayer::ALL
@@ -197,8 +262,12 @@ async fn build_panel(
         cells,
         selected: selected.to_string(),
         selected_label: selected.format("%A, %-d %B").to_string(),
+        selected_hijri: sel_h.format_short(),
+        selected_fasts,
+        selected_is_haram,
         selected_in_period,
         has_entry: entry.is_some(),
+        month_fasts,
         qada_prayers,
         missed_list,
     })

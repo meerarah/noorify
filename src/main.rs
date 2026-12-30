@@ -3,6 +3,7 @@ mod assistant;
 mod cycle;
 mod db;
 mod fasting;
+mod hijri;
 mod ibadah;
 mod period;
 mod prayer;
@@ -22,6 +23,7 @@ use sqlx::{
     sqlite::{SqliteConnectOptions, SqlitePoolOptions},
 };
 use std::{
+    collections::HashMap,
     str::FromStr,
     sync::{Arc, Mutex},
 };
@@ -34,6 +36,8 @@ pub struct AppState {
     pub http: reqwest::Client,
     /// Today's prayer times, cached so we don't call the API on every request.
     pub cache: Arc<Mutex<Option<(NaiveDate, PrayerTimes)>>>,
+    /// Hijri calendar cache keyed by (year, month).
+    pub hijri_cache: Arc<Mutex<HashMap<(i32, u32), HashMap<NaiveDate, hijri::HijriDate>>>>,
 }
 
 #[tokio::main]
@@ -46,6 +50,7 @@ async fn main() -> anyhow::Result<()> {
         pool,
         http: reqwest::Client::new(),
         cache: Arc::new(Mutex::new(None)),
+        hijri_cache: Arc::new(Mutex::new(HashMap::new())),
     };
 
     let app = Router::new()

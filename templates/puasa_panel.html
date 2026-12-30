@@ -47,19 +47,30 @@
       <span><i class="dot fasted"></i> Fasted</span>
       <span><i class="dot haid"></i> Haid (qada')</span>
       <span><i class="dot missed"></i> Missed</span>
-      <span class="sunnah-text">Mon/Thu sunnah</span>
+      <span class="sunnah-text">Puasa sunat</span>
     </div>
   </section>
 
   <section class="card stack-sm">
     <div class="row">
-      <h2>{{ selected_label }}</h2>
+      <div>
+        <h2>{{ selected_label }}</h2>
+        <p class="muted">{{ selected_hijri }}</p>
+      </div>
       {% if has_entry %}
       <button class="link-danger"
               hx-post="/puasa/day/{{ selected }}" hx-vals='{"clear": "1"}'
               hx-target="#puasa-panel" hx-swap="outerHTML">Clear</button>
       {% endif %}
     </div>
+
+    {% if !selected_fasts.is_empty() %}
+    <div class="chips">
+      {% for f in selected_fasts %}
+      <span class="badge">{{ f.name }}</span>
+      {% endfor %}
+    </div>
+    {% endif %}
 
     {% if selected_in_period %}
     <div class="banner pink">
@@ -71,6 +82,11 @@
     </div>
     {% endif %}
 
+    {% if selected_is_haram %}
+    <div class="banner warn">
+      <span>Fasting is prohibited (haram) on this day.</span>
+    </div>
+    {% else %}
     <div class="chips">
       <button class="chip"
               hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "sunnah", "status": "fasted"}'
@@ -88,7 +104,37 @@
               hx-post="/puasa/day/{{ selected }}" hx-vals='{"kind": "ramadan", "status": "missed"}'
               hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Missed</button>
     </div>
+    {% endif %}
   </section>
+
+  {% if !month_fasts.is_empty() %}
+  <section class="card stack-sm">
+    <div class="row">
+      <h2>Puasa Sunat · {{ month_label }}</h2>
+      <span class="muted">{{ month_fasts.len() }} days</span>
+    </div>
+    <ul class="list">
+      {% for mf in month_fasts %}
+      <li>
+        <div>
+          <p class="name">{{ mf.date_label }} <span class="muted">· {{ mf.hijri_label }}</span></p>
+          <p class="muted">{{ mf.names }}</p>
+        </div>
+        {% if mf.category == "haram" %}
+          <span class="warn-text">Haram</span>
+        {% else if mf.logged %}
+          <span class="badge">Fasted</span>
+        {% else %}
+          <button class="chip"
+                  hx-post="/puasa/day/{{ mf.date }}"
+                  hx-vals='{"kind": "{% if mf.category == "wajib" %}ramadan{% else %}sunnah{% endif %}", "status": "fasted"}'
+                  hx-target="#puasa-panel" hx-swap="outerHTML">Log</button>
+        {% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
 
   {% else if tab == "qada_puasa" %}
   <section class="card stack">
