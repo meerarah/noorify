@@ -55,6 +55,48 @@ pub struct ActivePeriod {
     pub is_istihadah: bool,
 }
 
+/// Group individual marked dates into consecutive `PeriodRecord` ranges.
+/// Consecutive calendar days (gap of 1 day) are merged into a single period.
+pub fn group_days(days: &[NaiveDate]) -> Vec<PeriodRecord> {
+    if days.is_empty() {
+        return vec![];
+    }
+    let mut sorted = days.to_vec();
+    sorted.sort();
+    sorted.dedup();
+
+    let mut out = Vec::new();
+    let mut start = sorted[0];
+    let mut end = sorted[0];
+
+    for &d in &sorted[1..] {
+        if d == end + Duration::days(1) {
+            end = d;
+        } else {
+            out.push(PeriodRecord {
+                id: out.len() as i64 + 1,
+                start_date: start,
+                end_date: Some(end),
+                flow: None,
+                mood: None,
+                symptoms: None,
+            });
+            start = d;
+            end = d;
+        }
+    }
+    out.push(PeriodRecord {
+        id: out.len() as i64 + 1,
+        start_date: start,
+        end_date: Some(end),
+        flow: None,
+        mood: None,
+        symptoms: None,
+    });
+    out.reverse(); // newest first
+    out
+}
+
 /// Check if there is an active period on `date`.
 pub fn active_on(periods: &[PeriodRecord], date: NaiveDate, today: NaiveDate) -> Option<ActivePeriod> {
     periods.iter().find(|p| p.covers(date, today)).map(|p| {
@@ -287,5 +329,22 @@ mod tests {
         let a = active_on(&periods, d(2026, 12, 30), d(2026, 12, 30)).unwrap();
         assert_eq!(a.day_number, 6);
         assert!(!a.is_istihadah);
+    }
+
+    #[test]
+    fn group_days_merges_consecutive_dates() {
+        let days = [
+            d(2026, 11, 1),
+            d(2026, 11, 2),
+            d(2026, 11, 3),
+            d(2026, 12, 1),
+            d(2026, 12, 2),
+        ];
+        let grouped = group_days(&days);
+        assert_eq!(grouped.len(), 2);
+        assert_eq!(grouped[0].start_date, d(2026, 12, 1));
+        assert_eq!(grouped[0].end_date, Some(d(2026, 12, 2)));
+        assert_eq!(grouped[1].start_date, d(2026, 11, 1));
+        assert_eq!(grouped[1].end_date, Some(d(2026, 11, 3)));
     }
 }

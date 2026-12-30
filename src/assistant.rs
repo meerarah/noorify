@@ -75,29 +75,23 @@ pub async fn ask(
         let today = Local::now().date_naive();
         let reply = match action {
             QuickAction::StartPeriod { symptoms } => {
-                let periods = db::all_periods(&state.pool).await?;
-                if cycle::active_on(&periods, today, today).is_some() {
-                    "You already have an active period logged today.".into()
-                } else {
-                    db::add_period(&state.pool, today, None, None, None, symptoms.as_deref())
-                        .await?;
-                    match symptoms {
-                        Some(s) => format!(
-                            "Logged period starting today ({today}) with symptoms: \"{s}\". Solat is now paused automatically."
-                        ),
-                        None => format!(
-                            "Logged period starting today ({today}). Solat is now paused automatically."
-                        ),
-                    }
+                db::mark_period_day(&state.pool, today).await?;
+                match symptoms {
+                    Some(s) => format!(
+                        "Logged period for today ({today}) with note: \"{s}\". Solat is paused automatically."
+                    ),
+                    None => format!(
+                        "Logged period for today ({today}). Solat is paused automatically."
+                    ),
                 }
             }
             QuickAction::EndPeriod => {
                 let periods = db::all_periods(&state.pool).await?;
-                if let Some(active) = cycle::active_on(&periods, today, today) {
-                    db::end_period(&state.pool, active.id, today).await?;
-                    format!("Ended your active period today ({today}).")
+                if cycle::active_on(&periods, today, today).is_some() {
+                    db::toggle_period_day(&state.pool, today).await?;
+                    format!("Unmarked today ({today}) as a period day.")
                 } else {
-                    "No active period found to end today.".into()
+                    "Today is not marked as a period day.".into()
                 }
             }
             QuickAction::LogPrayer { prayer, status } => {

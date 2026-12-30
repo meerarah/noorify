@@ -1,22 +1,18 @@
 <div id="period-panel" class="stack">
-  {% if let Some(err) = error %}
-  <div class="banner warn">{{ err }}</div>
-  {% endif %}
-
   <!-- Hero status / prediction card -->
   {% if let Some(a) = active %}
   <section class="hero pink">
     <p class="small">Period active</p>
     <p class="hero-name">Day {{ a.day_number }}</p>
     {% if a.is_istihadah %}
-    <p class="small">Istihadah notice: exceeded 15 days under Syafi'i fiqh. Solat &amp; puasa resume — please consult an ustazah or doctor.</p>
+    <p class="small">Istihadah notice: exceeded 15 days under Syafi'i fiqh. Solat &amp; puasa resume.</p>
     {% else %}
-    <p class="small">Solat logging is paused automatically. Missed Ramadan fasts count toward qada'.</p>
+    <p class="small">Solat logging is paused automatically today.</p>
     {% endif %}
     <button class="hero-btn"
-            hx-post="/period/{{ a.id }}/end"
+            hx-post="/period/toggle/{{ today }}?month={{ month }}"
             hx-target="#period-panel"
-            hx-swap="outerHTML">End period today</button>
+            hx-swap="outerHTML">Unmark today</button>
   </section>
   {% else %}
   <section class="hero pink">
@@ -34,17 +30,17 @@
       </p>
     {% else %}
       <p class="small">Cycle tracker</p>
-      <p class="hero-name">No cycles logged yet</p>
-      <p class="small">Tap any day on the calendar below or start today to unlock ML forecasting.</p>
+      <p class="hero-name">Tap dates to log</p>
+      <p class="small">Tap each period day on the calendar below. Consecutive days group automatically.</p>
     {% endif %}
     <button class="hero-btn"
-            hx-post="/period/start"
+            hx-post="/period/toggle/{{ today }}?month={{ month }}"
             hx-target="#period-panel"
-            hx-swap="outerHTML">Period started today</button>
+            hx-swap="outerHTML">Mark today</button>
   </section>
   {% endif %}
 
-  <!-- Interactive Period Calendar with Month & Year navigation -->
+  <!-- One-Tap Period Calendar with Month & Year navigation -->
   <section class="card stack-sm">
     <div class="cal-nav">
       <div class="cal-arrows">
@@ -81,8 +77,9 @@
       {% for cell in cells %}
         {% if let Some(c) = cell %}
           <button class="{{ c.classes }}"
-                  hx-get="/period/panel?month={{ month }}&day={{ c.date }}"
-                  hx-target="#period-panel" hx-swap="outerHTML">
+                  hx-post="/period/toggle/{{ c.date }}?month={{ month }}"
+                  hx-target="#period-panel"
+                  hx-swap="outerHTML">
             {{ c.day }}
             {% if !c.dot.is_empty() %}<span class="{{ c.dot }}"></span>{% endif %}
           </button>
@@ -93,75 +90,10 @@
     </div>
 
     <div class="legend">
-      <span><i class="dot haid"></i> Period</span>
+      <span><i class="dot haid"></i> Period (tap to toggle)</span>
       <span><i class="dot predicted"></i> Predicted</span>
       <span><i class="dot missed"></i> Istihadah (&gt;15d)</span>
     </div>
-  </section>
-
-  <!-- Selected Day Editor -->
-  <section class="card stack-sm">
-    <h2>{{ selected_label }}</h2>
-
-    {% if let Some(sp) = selected_period %}
-      <p class="muted">
-        Period Day {{ sp.day_number }}
-        {% if sp.is_istihadah %} · <span class="warn-text">Istihadah (&gt;15 days)</span>{% endif %}
-      </p>
-      <div class="chips">
-        <button class="chip on"
-                hx-post="/period/{{ sp.id }}/end/{{ selected }}"
-                hx-target="#period-panel"
-                hx-swap="outerHTML">Set as end date</button>
-        <button class="link-danger"
-                hx-post="/period/{{ sp.id }}/delete"
-                hx-target="#period-panel"
-                hx-swap="outerHTML">Delete this period</button>
-      </div>
-      <form class="stack-sm"
-            hx-post="/period/{{ sp.id }}/notes"
-            hx-target="#period-panel"
-            hx-swap="outerHTML">
-        <input type="hidden" name="day" value="{{ selected }}">
-        <div class="form-row">
-          <label>Flow
-            <select name="flow">
-              <option value="">—</option>
-              <option value="Light" {% if sp.flow == "Light" %}selected{% endif %}>Light</option>
-              <option value="Medium" {% if sp.flow == "Medium" %}selected{% endif %}>Medium</option>
-              <option value="Heavy" {% if sp.flow == "Heavy" %}selected{% endif %}>Heavy</option>
-            </select>
-          </label>
-          <label>Mood
-            <select name="mood">
-              <option value="">—</option>
-              <option value="Calm" {% if sp.mood == "Calm" %}selected{% endif %}>Calm</option>
-              <option value="Tired" {% if sp.mood == "Tired" %}selected{% endif %}>Tired</option>
-              <option value="Emotional" {% if sp.mood == "Emotional" %}selected{% endif %}>Emotional</option>
-              <option value="Energetic" {% if sp.mood == "Energetic" %}selected{% endif %}>Energetic</option>
-            </select>
-          </label>
-        </div>
-        <label>Symptoms / notes
-          <input type="text" name="symptoms" value="{{ sp.symptoms }}" placeholder="e.g. cramps, headache, fatigue">
-        </label>
-        <button type="submit" class="btn-primary">Save notes</button>
-      </form>
-    {% else %}
-      <p class="muted">No period logged on this date.</p>
-      <div class="chips">
-        <button class="btn-primary"
-                hx-post="/period/start/{{ selected }}"
-                hx-target="#period-panel"
-                hx-swap="outerHTML">Log period starting here</button>
-        {% if let Some(oid) = ongoing_id_before_selected %}
-        <button class="chip"
-                hx-post="/period/{{ oid }}/end/{{ selected }}"
-                hx-target="#period-panel"
-                hx-swap="outerHTML">End active period here</button>
-        {% endif %}
-      </div>
-    {% endif %}
   </section>
 
   {% if let Some(f) = forecast %}
@@ -175,49 +107,9 @@
       <div><p class="muted">Avg period</p><p class="stat">{{ f.avg_period }} d</p></div>
       <div><p class="muted">Cycles used</p><p class="stat">{{ f.cycles_analyzed }}</p></div>
     </div>
-    <p class="hint">Confidence: <strong>{{ f.confidence }}</strong> · Log 5+ periods to upgrade from Weighted Moving Average to OLS Linear Regression.</p>
+    <p class="hint">Confidence: <strong>{{ f.confidence }}</strong> · Log 5+ cycles to upgrade from Weighted Moving Average to OLS Linear Regression.</p>
   </section>
   {% endif %}
-
-  <!-- Optional custom range form -->
-  <details class="card">
-    <summary class="summary-toggle">+ Add exact start &amp; end range</summary>
-    <form class="stack-sm" style="margin-top:.75rem"
-          hx-post="/period/add"
-          hx-target="#period-panel"
-          hx-swap="outerHTML">
-      <div class="form-row">
-        <label>Start date
-          <input type="date" name="start_date" max="{{ today }}" required>
-        </label>
-        <label>End date (optional)
-          <input type="date" name="end_date" max="{{ today }}">
-        </label>
-      </div>
-      <div class="form-row">
-        <label>Flow
-          <select name="flow">
-            <option value="">—</option>
-            <option value="Light">Light</option>
-            <option value="Medium">Medium</option>
-            <option value="Heavy">Heavy</option>
-          </select>
-        </label>
-        <label>Mood
-          <select name="mood">
-            <option value="">—</option>
-            <option value="Calm">Calm</option>
-            <option value="Tired">Tired</option>
-            <option value="Emotional">Emotional</option>
-          </select>
-        </label>
-      </div>
-      <label>Symptoms
-        <input type="text" name="symptoms" placeholder="e.g. cramps, backache">
-      </label>
-      <button type="submit" class="btn-primary">Add period</button>
-    </form>
-  </details>
 
   {% if !history.is_empty() %}
   <section class="card stack-sm">
@@ -226,14 +118,10 @@
       {% for h in history %}
       <li>
         <div>
-          <p class="name">{{ h.range }} <span class="muted">({{ h.days }}d)</span></p>
+          <p class="name">{{ h.range }}</p>
           {% if h.is_istihadah %}<p class="warn-text">&gt;15 days (istihadah)</p>{% endif %}
-          {% if !h.meta.is_empty() %}<p class="muted">{{ h.meta }}</p>{% endif %}
         </div>
-        <button class="link-danger"
-                hx-post="/period/{{ h.id }}/delete"
-                hx-target="#period-panel"
-                hx-swap="outerHTML">Delete</button>
+        <span class="badge">{{ h.days }}d</span>
       </li>
       {% endfor %}
     </ul>

@@ -47,6 +47,13 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     .execute(pool)
     .await?;
     sqlx::query(
+        "CREATE TABLE IF NOT EXISTS period_days (
+            date TEXT PRIMARY KEY
+        )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
         "CREATE TABLE IF NOT EXISTS chat_log (
             id        INTEGER PRIMARY KEY AUTOINCREMENT,
             role      TEXT NOT NULL CHECK (role IN ('user', 'assistant', 'action')),
@@ -255,7 +262,7 @@ pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {
 }
 
 pub async fn delete_all_data(pool: &SqlitePool) -> Result<()> {
-    for table in ["prayer_log", "fast_log", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log"] {
+    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log"] {
         sqlx::query(&format!("DELETE FROM {table}")).execute(pool).await?;
     }
     Ok(())
@@ -331,85 +338,48 @@ pub async fn set_period_enabled(pool: &SqlitePool, enabled: bool) -> Result<()> 
     Ok(())
 }
 
-// ---------- Period ----------
+// ---------- Period (tap-to-toggle dates, auto-grouped into cycles) ----------
 
-pub async fn all_periods(pool: &SqlitePool) -> Result<Vec<PeriodRecord>> {
-    let rows: Vec<(i64, String, Option<String>, Option<String>, Option<String>, Option<String>)> =
-        sqlx::query_as(
-            "SELECT id, start_date, end_date, flow, mood, symptoms
-             FROM period_log ORDER BY start_date DESC",
-        )
+pub async fn all_period_days(pool: &SqlitePool) -> Result<Vec<NaiveDate>> {
+    let rows: Vec<(String,)> = sqlx::query_as("SELECT date FROM period_days ORDER BY date ASC")
         .fetch_all(pool)
         .await?;
-    Ok(rows
-        .into_iter()
-        .filter_map(|(id, start, end, flow, mood, symptoms)| {
-            Some(PeriodRecord {
-                id,
-                start_date: start.parse().ok()?,
-                end_date: end.and_then(|e| e.parse().ok()),
-                flow,
-                mood,
-                symptoms,
-            })
-        })
-        .collect())
+    Ok(rows.into_iter().filter_map(|(d,)| d.parse().ok()).collect())
 }
 
-pub async fn add_period(
-    pool: &SqlitePool,
-    start: NaiveDate,
-    end: Option<NaiveDate>,
-    flow: Option<&str>,
-    mood: Option<&str>,
-    symptoms: Option<&str>,
-) -> Result<()> {
-    sqlx::query(
-        "INSERT INTO period_log (start_date, end_date, flow, mood, symptoms)
-         VALUES (?, ?, ?, ?, ?)",
-    )
-    .bind(start.to_string())
-    .bind(end.map(|d| d.to_string()))
-    .bind(flow)
-    .bind(mood)
-    .bind(symptoms)
-    .execute(pool)
-    .await?;
-    Ok(())
+pub async fn toggle_period_day(pool: &SqlitePool, date: NaiveDate) -> Result<bool> {
+    let s = date.to_string();
+    let exists: Option<(String,)> =
+        sqlx::query_as("SELECT date FROM period_days WHERE date = ?")
+            .bind(&s)
+            .fetch_optional(pool)
+            .await?;
+    if exists.is_some() {
+        sqlx::query("DELETE FROM period_days WHERE date = ?")
+            .bind(&s)
+            .execute(pool)
+            .await?;
+        Ok(false)
+    } else {
+        sqlx::query("INSERT INTO period_days (date) VALUES (?)")
+            .bind(&s)
+            .execute(pool)
+            .await?;
+        Ok(true)
+    }
 }
 
-pub async fn end_period(pool: &SqlitePool, id: i64, end: NaiveDate) -> Result<()> {
-    sqlx::query("UPDATE period_log SET end_date = ? WHERE id = ?")
-        .bind(end.to_string())
-        .bind(id)
+pub async fn mark_period_day(pool: &SqlitePool, date: NaiveDate) -> Result<()> {
+    sqlx::query("INSERT OR IGNORE INTO period_days (date) VALUES (?)")
+        .bind(date.to_string())
         .execute(pool)
         .await?;
     Ok(())
 }
 
-pub async fn update_period_notes(
-    pool: &SqlitePool,
-    id: i64,
-    flow: Option<&str>,
-    mood: Option<&str>,
-    symptoms: Option<&str>,
-) -> Result<()> {
-    sqlx::query("UPDATE period_log SET flow = ?, mood = ?, symptoms = ? WHERE id = ?")
-        .bind(flow)
-        .bind(mood)
-        .bind(symptoms)
-        .bind(id)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
-pub async fn delete_period(pool: &SqlitePool, id: i64) -> Result<()> {
-    sqlx::query("DELETE FROM period_log WHERE id = ?")
-        .bind(id)
-        .execute(pool)
-        .await?;
-    Ok(())
+pub async fn all_periods(pool: &SqlitePool) -> Result<Vec<PeriodRecord>> {
+    let days = all_period_days(pool).await?;
+    Ok(crate::cycle::group_days(&days))
 }
 
 // ---------- Puasa ----------
