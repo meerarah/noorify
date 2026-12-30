@@ -34,15 +34,18 @@
     <div class="zikir-box">
       <p class="muted">{{ selected_label }}</p>
       <p class="zikir-count">{{ selected_count }}</p>
-      <div class="chips">
+      <div class="chips" style="align-items:center">
         <button class="tasbih-btn"
                 hx-post="/ibadah/zikir"
                 hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 1}'
                 hx-target="#ibadah-panel" hx-swap="outerHTML">+1</button>
-        <button class="chip"
-                hx-post="/ibadah/zikir"
-                hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 33}'
-                hx-target="#ibadah-panel" hx-swap="outerHTML">+33</button>
+        <form class="chips" style="align-items:center"
+              hx-post="/ibadah/zikir"
+              hx-target="#ibadah-panel" hx-swap="outerHTML">
+          <input type="hidden" name="phrase" value="{{ selected_phrase }}">
+          <input type="number" name="delta" min="1" max="10000" placeholder="Add count" style="width:6.5rem" required>
+          <button type="submit" class="chip">Add</button>
+        </form>
         <button class="link-danger"
                 hx-post="/ibadah/zikir"
                 hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 0}'
