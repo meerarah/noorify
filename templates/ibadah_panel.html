@@ -1,0 +1,121 @@
+<div id="ibadah-panel" class="stack">
+  <!-- Weekly Summary Dashboard (SRS EXT-04) -->
+  <section class="card stack-sm">
+    <h2>📊 Weekly Summary</h2>
+    <div class="stats-grid">
+      <div>
+        <p class="muted">Solat (7d)</p>
+        <p class="stat">{{ solat_7d }}/35</p>
+        <p class="muted">{{ solat_pct }}%</p>
+      </div>
+      <div>
+        <p class="muted">Zikir today</p>
+        <p class="stat">{{ zikir_total_today }}</p>
+        <p class="muted">tasbih</p>
+      </div>
+      <div>
+        <p class="muted">Sedekah</p>
+        <p class="stat">{{ sedekah_total }}</p>
+        <p class="muted">logged</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Digital Zikir Counter (SRS EXT-01) -->
+  <section class="card stack-sm">
+    <div class="card-head">
+      <h2>📿 Digital Zikir</h2>
+      <span class="muted">Target: {{ selected_target }}</span>
+    </div>
+    <div class="chips">
+      {% for p in presets %}
+      <button class="chip {% if p.active %}on{% endif %}"
+              hx-get="/ibadah/panel?phrase={{ p.slug }}"
+              hx-target="#ibadah-panel"
+              hx-swap="outerHTML">{{ p.label }} ({{ p.count }})</button>
+      {% endfor %}
+    </div>
+    <div class="zikir-box">
+      <p class="muted">{{ selected_label }}</p>
+      <p class="zikir-count">{{ selected_count }}</p>
+      <div class="zikir-actions">
+        <button class="tasbih-btn"
+                hx-post="/ibadah/zikir"
+                hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 1}'
+                hx-target="#ibadah-panel"
+                hx-swap="outerHTML">+1</button>
+        <button class="chip"
+                hx-post="/ibadah/zikir"
+                hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 33}'
+                hx-target="#ibadah-panel"
+                hx-swap="outerHTML">+33</button>
+        <button class="link-danger"
+                hx-post="/ibadah/zikir"
+                hx-vals='{"phrase": "{{ selected_phrase }}", "delta": 0}'
+                hx-target="#ibadah-panel"
+                hx-swap="outerHTML">Reset</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Quran Reading Progress (SRS EXT-02) -->
+  <section class="card stack-sm">
+    <div class="card-head">
+      <h2>📖 Quran Progress</h2>
+      <span class="badge">{{ quran_pct }}%</span>
+    </div>
+    <div class="progress-bar"><span style="width: {{ quran_pct }}%"></span></div>
+    <p class="muted">Currently at <strong>Juz {{ quran_juz }}</strong> · Page <strong>{{ quran_page }}</strong> / 604</p>
+    <form class="form-row" hx-post="/ibadah/quran" hx-target="#ibadah-panel" hx-swap="outerHTML">
+      <label>Juz (1–30)
+        <input type="number" name="juz" min="1" max="30" value="{{ quran_juz }}" required>
+      </label>
+      <label>Page (1–604)
+        <input type="number" name="page" min="1" max="604" value="{{ quran_page }}" required>
+      </label>
+      <button type="submit" class="btn-primary">Save</button>
+      <button type="button" class="chip"
+              hx-post="/ibadah/quran"
+              hx-vals='{"juz": {{ quran_juz }}, "page": {{ quran_page + 1 }}}'
+              hx-target="#ibadah-panel"
+              hx-swap="outerHTML">+1 Page</button>
+    </form>
+  </section>
+
+  <!-- Personal Sedekah Log (SRS EXT-03) -->
+  <section class="card stack-sm">
+    <h2>🤲 Personal Sedekah Log</h2>
+    <p class="muted">Private record of your charity (no QR codes or payments).</p>
+    <form class="stack-sm" hx-post="/ibadah/sedekah" hx-target="#ibadah-panel" hx-swap="outerHTML">
+      <div class="form-row">
+        <label>Amount (RM)
+          <input type="number" name="amount" step="0.50" min="0.50" placeholder="10.00" required>
+        </label>
+        <label>Recipient
+          <input type="text" name="recipient" placeholder="e.g. Masjid, Family" required>
+        </label>
+      </div>
+      <label>Note (optional)
+        <input type="text" name="note" placeholder="e.g. Jumaat sedekah">
+      </label>
+      <button type="submit" class="btn-primary">Add sedekah</button>
+    </form>
+
+    {% if !sedekah_list.is_empty() %}
+    <ul class="prayers">
+      {% for s in sedekah_list %}
+      <li>
+        <div>
+          <p class="name">{{ s.recipient }} · <strong>{{ s.amount }}</strong></p>
+          <p class="muted">{{ s.date }}{% if !s.note.is_empty() %} · {{ s.note }}{% endif %}</p>
+        </div>
+        <button class="link-danger"
+                hx-post="/ibadah/sedekah/{{ s.id }}/delete"
+                hx-target="#ibadah-panel"
+                hx-swap="outerHTML">Delete</button>
+      </li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+</div>

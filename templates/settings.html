@@ -4,16 +4,16 @@
 
 {% block content %}
 <header class="top">
-  <h1>⚙️ Settings</h1>
+  <h1>⚙️ Settings &amp; Privacy</h1>
 </header>
 
+{% if cleared %}
+<div class="banner pink">✅ All your personal logs have been permanently deleted.</div>
+{% endif %}
+
 <section class="card stack-sm">
-  <div class="card-head">
-    <div>
-      <h2>Period &amp; Cycle Tracker</h2>
-      <p class="muted">Optional module for Muslimah users. Auto-pauses solat and tracks haid/istihadah.</p>
-    </div>
-  </div>
+  <h2>Period &amp; Cycle Tracker</h2>
+  <p class="muted">Optional module for Muslimah users. Auto-pauses solat during haid and tracks istihadah.</p>
   <form method="post" action="/settings/period">
     <button type="submit" class="btn-primary">
       {% if period_enabled %}Turn OFF Period Tracker{% else %}Turn ON Period Tracker{% endif %}
@@ -22,7 +22,18 @@
 </section>
 
 <section class="card stack-sm">
-  <h2>Privacy &amp; Fiqh</h2>
-  <p class="muted">All logs are stored locally in your SQLite database (<code>noorify.db</code>). Religious calculations follow the Syafi'i madhhab by default.</p>
+  <h2>🔒 Your Data &amp; Privacy</h2>
+  <p class="muted">All logs are stored locally in <code>noorify.db</code>. You own your data — export or erase it anytime.</p>
+  <div class="chips">
+    <a href="/settings/export" class="btn-primary" style="text-decoration:none">⬇️ Export JSON</a>
+    <form method="post" action="/settings/delete-all" onsubmit="return confirm('Permanently delete ALL your Noorify logs? This cannot be undone.');">
+      <button type="submit" class="btn-danger">🗑️ Delete all my data</button>
+    </form>
+  </div>
+</section>
+
+<section class="card stack-sm">
+  <h2>Fiqh Reference</h2>
+  <p class="muted">Calculations (haid max 15 days, qada' rules, JAKIM prayer times) follow the <strong>Syafi'i madhhab</strong> by default.</p>
 </section>
 {% endblock %}

@@ -56,6 +56,208 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS zikir_log (
+            date   TEXT NOT NULL,
+            phrase TEXT NOT NULL,
+            count  INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY (date, phrase)
+        )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS quran_progress (
+            id         INTEGER PRIMARY KEY CHECK (id = 1),
+            juz        INTEGER NOT NULL DEFAULT 1,
+            page       INTEGER NOT NULL DEFAULT 1,
+            updated_at TEXT NOT NULL DEFAULT ''
+        )",
+    )
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS sedekah_log (
+            id        INTEGER PRIMARY KEY AUTOINCREMENT,
+            date      TEXT NOT NULL,
+            amount    REAL NOT NULL,
+            recipient TEXT NOT NULL,
+            note      TEXT NOT NULL DEFAULT ''
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- Ibadah Extras (Zikir, Quran, Sedekah, Weekly Stats) ----------
+
+pub async fn zikir_today(pool: &SqlitePool, date: NaiveDate) -> Result<HashMap<String, i64>> {
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as("SELECT phrase, count FROM zikir_log WHERE date = ?")
+            .bind(date.to_string())
+            .fetch_all(pool)
+            .await?;
+    Ok(rows.into_iter().collect())
+}
+
+pub async fn add_zikir(pool: &SqlitePool, date: NaiveDate, phrase: &str, delta: i64) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO zikir_log (date, phrase, count) VALUES (?, ?, ?)
+         ON CONFLICT(date, phrase) DO UPDATE SET count = MAX(0, zikir_log.count + excluded.count)",
+    )
+    .bind(date.to_string())
+    .bind(phrase)
+    .bind(delta.max(0))
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub async fn reset_zikir(pool: &SqlitePool, date: NaiveDate, phrase: &str) -> Result<()> {
+    sqlx::query("DELETE FROM zikir_log WHERE date = ? AND phrase = ?")
+        .bind(date.to_string())
+        .bind(phrase)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub struct QuranProgress {
+    pub juz: i64,
+    pub page: i64,
+}
+
+pub async fn get_quran(pool: &SqlitePool) -> Result<QuranProgress> {
+    let row: Option<(i64, i64)> =
+        sqlx::query_as("SELECT juz, page FROM quran_progress WHERE id = 1")
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map_or(QuranProgress { juz: 1, page: 1 }, |(juz, page)| QuranProgress { juz, page }))
+}
+
+pub async fn set_quran(pool: &SqlitePool, juz: i64, page: i64, updated_at: NaiveDate) -> Result<()> {
+    let juz = juz.clamp(1, 30);
+    let page = page.clamp(1, 604);
+    sqlx::query(
+        "INSERT INTO quran_progress (id, juz, page, updated_at) VALUES (1, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET juz = excluded.juz, page = excluded.page, updated_at = excluded.updated_at",
+    )
+    .bind(juz)
+    .bind(page)
+    .bind(updated_at.to_string())
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+pub struct SedekahEntry {
+    pub id: i64,
+    pub date: String,
+    pub amount: f64,
+    pub recipient: String,
+    pub note: String,
+}
+
+pub async fn all_sedekah(pool: &SqlitePool) -> Result<Vec<SedekahEntry>> {
+    let rows: Vec<(i64, String, f64, String, String)> = sqlx::query_as(
+        "SELECT id, date, amount, recipient, note FROM sedekah_log ORDER BY date DESC, id DESC",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, date, amount, recipient, note)| SedekahEntry {
+            id,
+            date,
+            amount,
+            recipient,
+            note,
+        })
+        .collect())
+}
+
+pub async fn add_sedekah(
+    pool: &SqlitePool,
+    date: NaiveDate,
+    amount: f64,
+    recipient: &str,
+    note: &str,
+) -> Result<()> {
+    sqlx::query("INSERT INTO sedekah_log (date, amount, recipient, note) VALUES (?, ?, ?, ?)")
+        .bind(date.to_string())
+        .bind(amount)
+        .bind(recipient)
+        .bind(note)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+pub async fn delete_sedekah(pool: &SqlitePool, id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM sedekah_log WHERE id = ?")
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+/// Count prayers marked "done" or "late" in the last 7 days (inclusive of `today`).
+pub async fn solat_last_7_days(pool: &SqlitePool, today: NaiveDate) -> Result<i64> {
+    let from = today - chrono::Duration::days(6);
+    let (n,): (i64,) = sqlx::query_as(
+        "SELECT COUNT(*) FROM prayer_log WHERE date BETWEEN ? AND ? AND status IN ('done', 'late')",
+    )
+    .bind(from.to_string())
+    .bind(today.to_string())
+    .fetch_one(pool)
+    .await?;
+    Ok(n)
+}
+
+// ---------- Privacy: Data Export & Wipe (SRS AUTH-05, AUTH-06) ----------
+
+pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {
+    let prayers: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT date, prayer, status FROM prayer_log ORDER BY date DESC")
+            .fetch_all(pool)
+            .await?;
+    let fasts: Vec<(String, String, String)> =
+        sqlx::query_as("SELECT date, kind, status FROM fast_log ORDER BY date DESC")
+            .fetch_all(pool)
+            .await?;
+    let periods = all_periods(pool).await?;
+    let zikir: Vec<(String, String, i64)> =
+        sqlx::query_as("SELECT date, phrase, count FROM zikir_log ORDER BY date DESC")
+            .fetch_all(pool)
+            .await?;
+    let quran = get_quran(pool).await?;
+    let sedekah = all_sedekah(pool).await?;
+
+    Ok(serde_json::json!({
+        "app": "Noorify",
+        "exported_at": chrono::Local::now().to_rfc3339(),
+        "prayer_log": prayers.into_iter().map(|(d, p, s)| serde_json::json!({"date": d, "prayer": p, "status": s})).collect::<Vec<_>>(),
+        "fast_log": fasts.into_iter().map(|(d, k, s)| serde_json::json!({"date": d, "kind": k, "status": s})).collect::<Vec<_>>(),
+        "period_log": periods.into_iter().map(|p| serde_json::json!({
+            "start_date": p.start_date.to_string(),
+            "end_date": p.end_date.map(|e| e.to_string()),
+            "flow": p.flow,
+            "mood": p.mood,
+            "symptoms": p.symptoms,
+        })).collect::<Vec<_>>(),
+        "zikir_log": zikir.into_iter().map(|(d, ph, c)| serde_json::json!({"date": d, "phrase": ph, "count": c})).collect::<Vec<_>>(),
+        "quran_progress": { "juz": quran.juz, "page": quran.page },
+        "sedekah_log": sedekah.into_iter().map(|s| serde_json::json!({
+            "date": s.date, "amount_rm": s.amount, "recipient": s.recipient, "note": s.note
+        })).collect::<Vec<_>>(),
+    }))
+}
+
+pub async fn delete_all_data(pool: &SqlitePool) -> Result<()> {
+    for table in ["prayer_log", "fast_log", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log"] {
+        sqlx::query(&format!("DELETE FROM {table}")).execute(pool).await?;
+    }
     Ok(())
 }
 

@@ -18,6 +18,7 @@ An AI-powered companion app for tracking solat, puasa, qada' and (optionally) th
 ## Docs
 - [Market & competitor analysis](docs/00-market-analysis.md)
 - [Software requirements (SRS)](docs/01-requirements.md)
+- [System design & architecture (SDD)](docs/02-system-design.md)
 
 ## Getting started
 ```bash
@@ -53,5 +54,6 @@ static/        # CSS + small JS (countdown)
 - [x] Puasa & qada' tracker: calendar, auto qada' from missed/haid Ramadan days
 - [x] Period tracker + ML cycle forecasting (WMA + OLS regression), istihadah alert & auto-link to solat/puasa
 - [x] AI assistant with citations (BM25 RAG + Gemini API + eval suite) & plain-language logging
-- [ ] User accounts & data export
-- [ ] Deploy
+- [x] Ibadah extras: digital zikir counter, Quran progress, personal sedekah log & weekly stats
+- [x] Privacy & data ownership: JSON export, delete-all data, system design doc
+- [ ] Deploy (Docker / Fly.io / Render)

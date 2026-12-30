@@ -118,3 +118,15 @@ input, select { width: 100%; padding: .5rem .65rem; border-radius: .75rem; borde
 .citations ul { padding-left: 1rem; display: grid; gap: .15rem; }
 .chat-form { display: flex; gap: .5rem; margin-top: .4rem; }
 .chat-form input { flex: 1; }
+
+/* ---------- Ibadah Extras & Danger Button ---------- */
+.zikir-box { display: grid; justify-items: center; gap: .5rem; padding: 1rem 0 .25rem; }
+.zikir-count { font-size: 3rem; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--teal); line-height: 1; }
+.zikir-actions { display: flex; align-items: center; gap: .75rem; margin-top: .25rem; }
+.tasbih-btn { width: 4.5rem; height: 4.5rem; border-radius: 50%; border: none; background: var(--teal); color: #fff;
+  font-size: 1.4rem; font-weight: 700; cursor: pointer; box-shadow: 0 8px 20px -6px rgba(13,148,136,.6); transition: transform .08s; }
+.tasbih-btn:active { transform: scale(.92); }
+.progress-bar { height: .6rem; border-radius: 999px; background: var(--border); overflow: hidden; }
+.progress-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--teal), #10b981); border-radius: 999px; }
+.btn-danger { padding: .6rem 1.1rem; border-radius: 999px; border: none; background: var(--rose); color: #fff; font-weight: 600; cursor: pointer; }
+.bottom-nav { gap: 1rem; }

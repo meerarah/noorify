@@ -3,6 +3,7 @@ mod assistant;
 mod cycle;
 mod db;
 mod fasting;
+mod ibadah;
 mod period;
 mod prayer;
 mod puasa;
@@ -62,8 +63,16 @@ async fn main() -> anyhow::Result<()> {
         .route("/ai", get(assistant::page))
         .route("/ai/ask", post(assistant::ask))
         .route("/ai/clear", post(assistant::clear))
+        .route("/ibadah", get(ibadah::page))
+        .route("/ibadah/panel", get(ibadah::panel))
+        .route("/ibadah/zikir", post(ibadah::zikir_tap))
+        .route("/ibadah/quran", post(ibadah::quran_update))
+        .route("/ibadah/sedekah", post(ibadah::sedekah_add))
+        .route("/ibadah/sedekah/{id}/delete", post(ibadah::sedekah_delete))
         .route("/settings", get(settings::page))
         .route("/settings/period", post(settings::toggle_period))
+        .route("/settings/export", get(settings::export_json))
+        .route("/settings/delete-all", post(settings::delete_all))
         .nest_service("/static", ServeDir::new("static"))
         .with_state(state);
 
