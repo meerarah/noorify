@@ -1,0 +1,48 @@
+# ✨ Noorify
+
+> Your ibadah and your cycle, in one place. Qada' tracked automatically, questions answered with sources.
+
+An AI-powered companion app for tracking solat, puasa, qada' and (optionally) the menstrual cycle. Built **100% in Rust**.
+
+## Tech stack
+| Layer | Tech |
+|---|---|
+| Web server | [Axum](https://github.com/tokio-rs/axum) + Tokio |
+| HTML templates | [Askama](https://github.com/askama-rs/askama), checked at compile time |
+| Interactivity | [htmx](https://htmx.org): no JavaScript framework, no Node.js |
+| Database | SQLite via [sqlx](https://github.com/launchbadge/sqlx) |
+| Prayer times | Aladhan API (JAKIM method) |
+| AI (planned) | Gemini API + RAG |
+
+## Docs
+- [Market & competitor analysis](docs/00-market-analysis.md)
+- [Software requirements (SRS)](docs/01-requirements.md)
+
+## Getting started
+```bash
+cargo run
+```
+Open http://127.0.0.1:3000
+
+```bash
+cargo test   # run unit tests
+```
+
+## Project structure
+```
+src/
+  main.rs     # server setup, routes, shared state
+  routes.rs   # HTTP handlers
+  prayer.rs   # prayer times + next-prayer logic (unit tested)
+  db.rs       # SQLite queries
+templates/    # Askama HTML templates
+static/       # CSS + small JS (countdown)
+```
+
+## Roadmap
+- [x] Solat dashboard: prayer times, countdown, daily tracking (htmx)
+- [ ] Puasa & qada' tracker
+- [ ] Period tracker + cycle forecasting
+- [ ] User accounts
+- [ ] AI assistant with citations (RAG)
+- [ ] Deploy

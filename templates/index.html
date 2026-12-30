@@ -1,0 +1,22 @@
+{% extends "base.html" %}
+
+{% block content %}
+<header class="top">
+  <h1>✨ Noorify</h1>
+  <span class="muted">{{ date_label }}</span>
+</header>
+
+<section class="hero">
+  {% if let Some(err) = error %}
+    <p>{{ err }}</p>
+  {% else %}
+    <p class="small">Next prayer</p>
+    <p class="hero-name">{{ next_label }}</p>
+    <p class="countdown" data-at="{{ next_at_ms }}">--:--:--</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  {{ list|safe }}
+</section>
+{% endblock %}

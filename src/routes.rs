@@ -1,0 +1,172 @@
+//! HTTP handlers.
+
+use crate::{
+    AppState,
+    db,
+    prayer::{self, Prayer, PrayerTimes},
+};
+use askama::Template;
+use axum::{
+    extract::{Path, State},
+    http::StatusCode,
+    response::{Html, IntoResponse, Response},
+};
+use chrono::{Local, NaiveDate};
+use std::collections::HashMap;
+
+// Default location: Kuala Lumpur
+const LAT: f64 = 3.139;
+const LNG: f64 = 101.6869;
+
+/// Wraps any error into a 500 response.
+pub struct AppError(anyhow::Error);
+
+impl<E: Into<anyhow::Error>> From<E> for AppError {
+    fn from(e: E) -> Self {
+        AppError(e.into())
+    }
+}
+
+impl IntoResponse for AppError {
+    fn into_response(self) -> Response {
+        eprintln!("error: {:#}", self.0);
+        (StatusCode::INTERNAL_SERVER_ERROR, "Something went wrong").into_response()
+    }
+}
+
+/// One row in the solat list.
+pub struct Row {
+    slug: &'static str,
+    label: &'static str,
+    time: String,
+    btn_text: &'static str,
+    btn_class: &'static str,
+}
+
+#[derive(Template)]
+#[template(path = "solat_list.html")]
+pub struct SolatList {
+    rows: Vec<Row>,
+    done: usize,
+}
+
+#[derive(Template)]
+#[template(path = "index.html")]
+pub struct IndexPage {
+    date_label: String,
+    next_label: String,
+    next_at_ms: i64,
+    error: Option<String>,
+    list: SolatList,
+}
+
+/// Status cycle when tapping: none -> done -> late -> missed -> none
+fn next_status(current: Option<&str>) -> Option<&'static str> {
+    match current {
+        None => Some("done"),
+        Some("done") => Some("late"),
+        Some("late") => Some("missed"),
+        _ => None,
+    }
+}
+
+/// Get today's times, from the in-memory cache if possible.
+async fn times_for(state: &AppState, date: NaiveDate) -> anyhow::Result<PrayerTimes> {
+    if let Some((d, t)) = state.cache.lock().unwrap().as_ref() {
+        if *d == date {
+            return Ok(t.clone());
+        }
+    }
+    let t = prayer::fetch(&state.http, LAT, LNG, date).await?;
+    *state.cache.lock().unwrap() = Some((date, t.clone()));
+    Ok(t)
+}
+
+fn build_list(times: Option<&PrayerTimes>, log: &HashMap<String, String>) -> SolatList {
+    let rows: Vec<Row> = Prayer::ALL
+        .into_iter()
+        .map(|p| {
+            let (btn_text, btn_class) = match log.get(p.slug()).map(String::as_str) {
+                Some("done") => ("Done", "status done"),
+                Some("late") => ("Late", "status late"),
+                Some("missed") => ("Missed", "status missed"),
+                _ => ("Mark", "status"),
+            };
+            Row {
+                slug: p.slug(),
+                label: p.label(),
+                time: times.map_or("--:--".into(), |t| t.get(p).format("%H:%M").to_string()),
+                btn_text,
+                btn_class,
+            }
+        })
+        .collect();
+    let done = log.values().filter(|s| *s == "done" || *s == "late").count();
+    SolatList { rows, done }
+}
+
+pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+    let now = Local::now();
+    let today = now.date_naive();
+    let log = db::day_log(&state.pool, today).await?;
+
+    let (times, error) = match times_for(&state, today).await {
+        Ok(t) => (Some(t), None),
+        Err(e) => (None, Some(format!("Couldn't load prayer times: {e}"))),
+    };
+
+    let (next_label, next_at_ms) = match &times {
+        Some(t) => {
+            let (p, at) = prayer::next_prayer(t, now.naive_local());
+            let ms = at
+                .and_local_timezone(Local)
+                .single()
+                .map_or(0, |d| d.timestamp_millis());
+            (p.label().to_string(), ms)
+        }
+        None => (String::new(), 0),
+    };
+
+    let page = IndexPage {
+        date_label: now.format("%A, %-d %b").to_string(),
+        next_label,
+        next_at_ms,
+        error,
+        list: build_list(times.as_ref(), &log),
+    };
+    Ok(Html(page.render()?))
+}
+
+/// htmx endpoint: cycle a prayer's status and return the updated list.
+pub async fn toggle(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+) -> Result<Response, AppError> {
+    let Ok(p) = slug.parse::<Prayer>() else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let today = Local::now().date_naive();
+    let log = db::day_log(&state.pool, today).await?;
+    let next = next_status(log.get(p.slug()).map(String::as_str));
+    db::set_status(&state.pool, today, p.slug(), next).await?;
+
+    let log = db::day_log(&state.pool, today).await?;
+    let times = times_for(&state, today).await.ok();
+    Ok(Html(build_list(times.as_ref(), &log).render()?).into_response())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::next_status;
+
+    #[test]
+    fn status_cycles_back_to_none() {
+        let mut s = None;
+        let mut seen = vec![];
+        for _ in 0..4 {
+            s = next_status(s);
+            seen.push(s);
+        }
+        assert_eq!(seen, vec![Some("done"), Some("late"), Some("missed"), None]);
+    }
+}

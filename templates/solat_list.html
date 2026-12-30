@@ -1,0 +1,22 @@
+<div id="solat-list">
+  <div class="card-head">
+    <h2>Solat today</h2>
+    <span class="muted">{{ done }}/5</span>
+  </div>
+  <ul class="prayers">
+    {% for row in rows %}
+    <li>
+      <div>
+        <p class="name">{{ row.label }}</p>
+        <p class="muted">{{ row.time }}</p>
+      </div>
+      <button class="{{ row.btn_class }}"
+              hx-post="/solat/{{ row.slug }}"
+              hx-target="#solat-list"
+              hx-swap="outerHTML"
+              aria-label="Mark {{ row.label }}">{{ row.btn_text }}</button>
+    </li>
+    {% endfor %}
+  </ul>
+  <p class="hint">Tap to cycle: done → late → missed</p>
+</div>
