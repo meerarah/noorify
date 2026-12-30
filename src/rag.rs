@@ -168,6 +168,13 @@ pub const KB: &[Doc] = &[
         keywords: "plan planner schedule rancang qada puasa cycle period days left how many",
         content: "To finish Qada' Puasa comfortably before the next Ramadan, spread your remaining days across Mondays and Thursdays (2 days/week) during your clean (tuhr) weeks, avoiding your predicted period window. Fasting qada' on Mondays and Thursdays is encouraged and does not need to be consecutive.",
     },
+    Doc {
+        id: "fardhu-rakaat",
+        title: "Number of Rakaat for the 5 Daily Fardhu Prayers",
+        source: "Al-Fiqh al-Manhaji (Syafi'i) · JAKIM",
+        keywords: "rakaat berapa how many subuh fajr zohor zuhur dhuhr asar asr maghrib isyak isha jumaat fardhu solat",
+        content: "The 5 daily obligatory (fardhu) prayers have 17 rakaat in total: Subuh (Fajr) = 2 rakaat, Zohor (Dhuhr) = 4 rakaat, Asar (Asr) = 4 rakaat, Maghrib = 3 rakaat, and Isyak (Isha) = 4 rakaat. On Fridays, Solat Jumaat (for men) is 2 rakaat replacing Zohor.",
+    },
 ];
 
 /// Synonym map so English and Bahasa Melayu queries match the same documents.

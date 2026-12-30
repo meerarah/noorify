@@ -78,8 +78,9 @@ pub async fn answer_question(
         .collect();
 
     if let Some(key) = gemini_api_key() {
-        if let Ok(reply) = call_gemini(http, &key, question, &hits, history, ctx).await {
-            return Answer { text: reply, citations, used_gemini: true };
+        match call_gemini(http, &key, question, &hits, history, ctx).await {
+            Ok(reply) => return Answer { text: reply, citations, used_gemini: true },
+            Err(e) => eprintln!("[Noorify AI] Gemini API call failed, falling back to Local RAG: {e:#}"),
         }
     }
 
@@ -157,11 +158,11 @@ async fn call_gemini(
     let prompt = format!(
         "You are Noorify, a warm, knowledgeable Muslim lifestyle & Syafi'i fiqh assistant for Malaysian users.\n\
          Rules:\n\
-         1. Base religious rulings on the verified Syafi'i / JAKIM sources below and cite them inline like [1], [2].\n\
+         1. Use the verified Syafi'i / JAKIM sources below when relevant and cite them inline like [1], [2]. For basic, well-known Islamic facts not in the sources (e.g. number of rakaat, basic doa), answer accurately using standard Syafi'i knowledge.\n\
          2. Reply naturally and warmly in the same language the user used (English or Bahasa Melayu).\n\
          3. Keep answers clear, practical, and concise (2–5 sentences, or short bullet points if planning a schedule).\n\
          4. If the user asks to plan their qada' puasa, use their Noorify state below (remaining days & predicted period) to suggest a realistic schedule.\n\
-         5. Never issue a formal fatwa; if a case is complex or outside the sources, advise consulting an ustaz/ustazah.\n\n\
+         5. Never issue a formal fatwa; for complex personal cases, advise consulting an ustaz/ustazah.\n\n\
          USER NOORIFY STATE:\n{}\n\n\
          VERIFIED SOURCES:\n{}\n\n\
          RECENT CONVERSATION:\n{}\n\n\
@@ -172,27 +173,48 @@ async fn call_gemini(
         question
     );
 
-    let url = format!(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={api_key}"
-    );
     let body = json!({
         "contents": [{ "parts": [{ "text": prompt }] }],
-        "generationConfig": { "temperature": 0.35, "maxOutputTokens": 420 }
+        "generationConfig": { "temperature": 0.35, "maxOutputTokens": 1024 }
     });
 
-    let res: serde_json::Value = http
-        .post(&url)
-        .json(&body)
-        .send()
-        .await?
-        .error_for_status()?
-        .json()
-        .await?;
-
-    let text = res["candidates"][0]["content"]["parts"][0]["text"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("empty Gemini response"))?;
-    Ok(text.trim().to_string())
+    let mut last_err = anyhow::anyhow!("no Gemini models tried");
+    for model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"] {
+        let url = format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        );
+        let resp = match http.post(&url).json(&body).send().await {
+            Ok(r) => r,
+            Err(e) => {
+                last_err = anyhow::anyhow!("{model} network error: {e}");
+                continue;
+            }
+        };
+        let status = resp.status();
+        let raw = resp.text().await.unwrap_or_default();
+        if !status.is_success() {
+            last_err = anyhow::anyhow!("{model} HTTP {status}: {raw}");
+            continue;
+        }
+        let json: serde_json::Value = serde_json::from_str(&raw)?;
+        let text = json["candidates"][0]["content"]["parts"]
+            .as_array()
+            .map(|parts| {
+                parts
+                    .iter()
+                    .filter(|p| !p["thought"].as_bool().unwrap_or(false))
+                    .filter_map(|p| p["text"].as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n")
+            })
+            .unwrap_or_default();
+        let text = text.trim();
+        if !text.is_empty() {
+            return Ok(text.to_string());
+        }
+        last_err = anyhow::anyhow!("{model} returned empty text");
+    }
+    Err(last_err)
 }
 
 /// Structured action extracted from plain-language input (SRS AI-04).
