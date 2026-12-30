@@ -147,6 +147,29 @@ pub async fn toggle_qada_puasa_day(pool: &SqlitePool, date: NaiveDate) -> Result
     Ok(())
 }
 
+pub async fn sync_qada_puasa_ramadan(
+    pool: &SqlitePool,
+    ramadan_dates: &[NaiveDate],
+    selected: &[NaiveDate],
+) -> Result<()> {
+    let selected_set: std::collections::HashSet<NaiveDate> = selected.iter().copied().collect();
+    for &d in ramadan_dates {
+        let s = d.to_string();
+        if selected_set.contains(&d) {
+            sqlx::query("INSERT OR IGNORE INTO qada_puasa_days (date, replaced) VALUES (?, 0)")
+                .bind(&s)
+                .execute(pool)
+                .await?;
+        } else {
+            sqlx::query("DELETE FROM qada_puasa_days WHERE date = ?")
+                .bind(&s)
+                .execute(pool)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn toggle_qada_puasa_replaced(pool: &SqlitePool, date: NaiveDate) -> Result<()> {
     sqlx::query("UPDATE qada_puasa_days SET replaced = 1 - replaced WHERE date = ?")
         .bind(date.to_string())

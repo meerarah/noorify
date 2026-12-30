@@ -60,6 +60,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/puasa/panel", get(puasa::panel))
         .route("/puasa/day/{date}", post(puasa::update_day))
         .route("/puasa/qada-puasa/day/{date}", post(puasa::toggle_qada_puasa_day))
+        .route("/puasa/qada-puasa/batch", post(puasa::save_qada_puasa_batch))
         .route("/puasa/qada-puasa/tick/{date}", post(puasa::tick_qada_puasa))
         .route("/puasa/qada-solat/{prayer}", post(puasa::adjust_qada_solat))
         .route("/puasa/qada-solat/replace/{date}/{prayer}", post(puasa::replace_missed_prayer))

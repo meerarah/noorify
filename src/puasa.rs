@@ -48,9 +48,10 @@ pub struct MonthFastRow {
 
 pub struct RamadanCell {
     date: String,
-    greg_label: String, // e.g. "15 Mar"
+    greg_label: String, // e.g. "15/3"
     hijri_day: u8,
-    classes: String,
+    selected: bool,
+    replaced: bool,
 }
 
 pub struct QadaChecklistItem {
@@ -112,6 +113,12 @@ pub struct DayForm {
 #[derive(Deserialize)]
 pub struct DeltaForm {
     delta: i64,
+}
+
+#[derive(Deserialize)]
+pub struct BatchQadaForm {
+    ramadan: i32,
+    dates: String, // comma-separated YYYY-MM-DD
 }
 
 fn clean_tab(t: Option<&str>) -> String {
@@ -177,7 +184,7 @@ async fn build_panel(
     let replaced = qada_days.iter().filter(|(_, r)| *r).count();
     let remaining = owed.saturating_sub(replaced);
     let qada_puasa_pct = if owed == 0 {
-        100
+        0
     } else {
         ((replaced as f64 / owed as f64) * 100.0).round() as i64
     };
@@ -193,15 +200,13 @@ async fn build_panel(
         .map_or(0, |(d, _)| d.weekday().num_days_from_monday() as usize);
     let mut ramadan_cells: Vec<Option<RamadanCell>> = (0..ram_blanks).map(|_| None).collect();
     for &(d, h) in &ram_days {
-        let mut classes = String::from("day ram-day");
-        if let Some(&is_rep) = qada_map.get(&d) {
-            classes += if is_rep { " replaced-day" } else { " period-day" };
-        }
+        let entry = qada_map.get(&d).copied();
         ramadan_cells.push(Some(RamadanCell {
             date: d.to_string(),
             greg_label: d.format("%-d/%-m").to_string(),
             hijri_day: h.day,
-            classes,
+            selected: entry.is_some(),
+            replaced: entry == Some(true),
         }));
     }
 
@@ -411,6 +416,29 @@ pub async fn toggle_qada_puasa_day(
             .render()?,
     )
     .into_response())
+}
+
+/// htmx: POST /puasa/qada-puasa/batch — save all selected Ramadan missed dates at once.
+pub async fn save_qada_puasa_batch(
+    State(state): State<AppState>,
+    Form(f): Form<BatchQadaForm>,
+) -> Result<Html<String>, AppError> {
+    let ram_dates: Vec<NaiveDate> = hijri::ramadan_dates(f.ramadan)
+        .into_iter()
+        .map(|(d, _)| d)
+        .collect();
+    let selected: Vec<NaiveDate> = f
+        .dates
+        .split(',')
+        .filter_map(|s| s.trim().parse::<NaiveDate>().ok())
+        .collect();
+    db::sync_qada_puasa_ramadan(&state.pool, &ram_dates, &selected).await?;
+    let today = Local::now().date_naive();
+    Ok(Html(
+        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today, f.ramadan)
+            .await?
+            .render()?,
+    ))
 }
 
 /// htmx: POST /puasa/qada-puasa/tick/{date} — tick/untick a checklist item as replaced (ganti).
