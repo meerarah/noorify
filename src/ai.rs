@@ -178,12 +178,32 @@ async fn call_gemini(
         "generationConfig": { "temperature": 0.35, "maxOutputTokens": 1024 }
     });
 
-    let mut last_err = anyhow::anyhow!("no Gemini models tried");
+    let mut endpoints: Vec<(String, &'static str)> = Vec::new();
     for model in ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-flash-latest"] {
-        let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        );
-        let resp = match http.post(&url).json(&body).send().await {
+        endpoints.push((
+            format!("https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"),
+            model,
+        ));
+    }
+    // `AQ.` keys may be Vertex AI Express Mode keys — include that endpoint as fallback too
+    if api_key.starts_with("AQ.") {
+        for model in ["gemini-2.5-flash", "gemini-2.0-flash"] {
+            endpoints.push((
+                format!("https://aiplatform.googleapis.com/v1/publishers/google/models/{model}:generateContent"),
+                model,
+            ));
+        }
+    }
+
+    let mut last_err = anyhow::anyhow!("no Gemini endpoints tried");
+    for (url, model) in endpoints {
+        let resp = match http
+            .post(&url)
+            .header("x-goog-api-key", api_key)
+            .json(&body)
+            .send()
+            .await
+        {
             Ok(r) => r,
             Err(e) => {
                 last_err = anyhow::anyhow!("{model} network error: {e}");
@@ -193,7 +213,7 @@ async fn call_gemini(
         let status = resp.status();
         let raw = resp.text().await.unwrap_or_default();
         if !status.is_success() {
-            last_err = anyhow::anyhow!("{model} HTTP {status}: {raw}");
+            last_err = anyhow::anyhow!("{model} ({url}) HTTP {status}: {raw}");
             continue;
         }
         let json: serde_json::Value = serde_json::from_str(&raw)?;
