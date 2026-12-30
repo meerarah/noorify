@@ -13,11 +13,11 @@
   {% if let Some(a) = active_period %}
     {% if a.is_istihadah %}
     <div class="banner warn">
-      ⚠️ Period Day {{ a.day_number }} (&gt;15 days = istihadah). Under Syafi'i fiqh, solat resumes.
+      <strong>Istihadah notice:</strong> Period Day {{ a.day_number }} (&gt;15 days). Under Syafi'i fiqh, solat resumes.
     </div>
     {% else %}
     <div class="banner pink">
-      🩸 Period active (Day {{ a.day_number }}) — Solat is paused and does not need to be replaced (qada').
+      Period active (Day {{ a.day_number }}) — Solat is paused and does not need to be replaced (qada').
     </div>
     {% endif %}
   {% endif %}

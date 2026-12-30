@@ -13,14 +13,32 @@
     {% block content %}{% endblock %}
   </main>
   <nav class="bottom-nav">
-    <a href="/" {% if nav == "solat" %}class="active"{% endif %}><span>🕌</span>Solat</a>
-    <a href="/puasa" {% if nav == "puasa" %}class="active"{% endif %}><span>🌙</span>Puasa</a>
-    <a href="/ibadah" {% if nav == "ibadah" %}class="active"{% endif %}><span>📿</span>Ibadah</a>
+    <a href="/" {% if nav == "solat" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      Solat
+    </a>
+    <a href="/puasa" {% if nav == "puasa" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      Puasa
+    </a>
+    <a href="/ibadah" {% if nav == "ibadah" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      Ibadah
+    </a>
     {% if period_enabled %}
-    <a href="/period" {% if nav == "period" %}class="active"{% endif %}><span>🩸</span>Cycle</a>
+    <a href="/period" {% if nav == "period" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+      Cycle
+    </a>
     {% endif %}
-    <a href="/ai" {% if nav == "ai" %}class="active"{% endif %}><span>🤖</span>AI</a>
-    <a href="/settings" {% if nav == "settings" %}class="active"{% endif %}><span>⚙️</span>Settings</a>
+    <a href="/ai" {% if nav == "ai" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      Ask
+    </a>
+    <a href="/settings" {% if nav == "settings" %}class="active"{% endif %}>
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      Settings
+    </a>
   </nav>
   <script src="/static/app.js" defer></script>
 </body>

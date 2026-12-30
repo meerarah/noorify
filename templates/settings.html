@@ -4,11 +4,11 @@
 
 {% block content %}
 <header class="top">
-  <h1>⚙️ Settings &amp; Privacy</h1>
+  <h1>Settings &amp; Privacy</h1>
 </header>
 
 {% if cleared %}
-<div class="banner pink">✅ All your personal logs have been permanently deleted.</div>
+<div class="banner pink">All your personal logs have been permanently deleted.</div>
 {% endif %}
 
 <section class="card stack-sm">
@@ -22,12 +22,12 @@
 </section>
 
 <section class="card stack-sm">
-  <h2>🔒 Your Data &amp; Privacy</h2>
+  <h2>Your Data &amp; Privacy</h2>
   <p class="muted">All logs are stored locally in <code>noorify.db</code>. You own your data — export or erase it anytime.</p>
   <div class="chips">
-    <a href="/settings/export" class="btn-primary" style="text-decoration:none">⬇️ Export JSON</a>
+    <a href="/settings/export" class="btn-primary" style="text-decoration:none">Export JSON</a>
     <form method="post" action="/settings/delete-all" onsubmit="return confirm('Permanently delete ALL your Noorify logs? This cannot be undone.');">
-      <button type="submit" class="btn-danger">🗑️ Delete all my data</button>
+      <button type="submit" class="btn-danger">Delete all my data</button>
     </form>
   </div>
 </section>

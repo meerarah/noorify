@@ -1,7 +1,7 @@
 <div id="ibadah-panel" class="stack">
   <!-- Weekly Summary Dashboard (SRS EXT-04) -->
   <section class="card stack-sm">
-    <h2>📊 Weekly Summary</h2>
+    <h2>Weekly Summary</h2>
     <div class="stats-grid">
       <div>
         <p class="muted">Solat (7d)</p>
@@ -24,7 +24,7 @@
   <!-- Digital Zikir Counter (SRS EXT-01) -->
   <section class="card stack-sm">
     <div class="card-head">
-      <h2>📿 Digital Zikir</h2>
+      <h2>Digital Zikir</h2>
       <span class="muted">Target: {{ selected_target }}</span>
     </div>
     <div class="chips">
@@ -61,7 +61,7 @@
   <!-- Quran Reading Progress (SRS EXT-02) -->
   <section class="card stack-sm">
     <div class="card-head">
-      <h2>📖 Quran Progress</h2>
+      <h2>Quran Progress</h2>
       <span class="badge">{{ quran_pct }}%</span>
     </div>
     <div class="progress-bar"><span style="width: {{ quran_pct }}%"></span></div>
@@ -84,7 +84,7 @@
 
   <!-- Personal Sedekah Log (SRS EXT-03) -->
   <section class="card stack-sm">
-    <h2>🤲 Personal Sedekah Log</h2>
+    <h2>Personal Sedekah Log</h2>
     <p class="muted">Private record of your charity (no QR codes or payments).</p>
     <form class="stack-sm" hx-post="/ibadah/sedekah" hx-target="#ibadah-panel" hx-swap="outerHTML">
       <div class="form-row">

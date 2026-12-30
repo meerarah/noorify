@@ -9,7 +9,7 @@
     <p class="small">Period active</p>
     <p class="hero-name">Day {{ a.day_number }}</p>
     {% if a.is_istihadah %}
-    <p class="small">⚠️ Exceeded 15 days (istihadah under Syafi'i fiqh). Solat &amp; puasa resume — please consult an ustazah or doctor.</p>
+    <p class="small">Istihadah notice: exceeded 15 days under Syafi'i fiqh. Solat &amp; puasa resume — please consult an ustazah or doctor.</p>
     {% else %}
     <p class="small">Solat logging is paused automatically. Missed Ramadan fasts count toward qada'.</p>
     {% endif %}
@@ -40,7 +40,7 @@
     <button class="hero-btn"
             hx-post="/period/start"
             hx-target="#period-panel"
-            hx-swap="outerHTML">🩸 Period started today</button>
+            hx-swap="outerHTML">Period started today</button>
   </section>
   {% endif %}
 
@@ -105,8 +105,8 @@
 
     {% if let Some(sp) = selected_period %}
       <p class="muted">
-        🩸 Period Day {{ sp.day_number }}
-        {% if sp.is_istihadah %} · <span class="warn-text">⚠️ Istihadah (&gt;15 days)</span>{% endif %}
+        Period Day {{ sp.day_number }}
+        {% if sp.is_istihadah %} · <span class="warn-text">Istihadah (&gt;15 days)</span>{% endif %}
       </p>
       <div class="chips">
         <button class="chip on"
@@ -153,7 +153,7 @@
         <button class="btn-primary"
                 hx-post="/period/start/{{ selected }}"
                 hx-target="#period-panel"
-                hx-swap="outerHTML">🩸 Log period starting here</button>
+                hx-swap="outerHTML">Log period starting here</button>
         {% if let Some(oid) = ongoing_id_before_selected %}
         <button class="chip"
                 hx-post="/period/{{ oid }}/end/{{ selected }}"
@@ -167,7 +167,7 @@
   {% if let Some(f) = forecast %}
   <section class="card stack-sm">
     <div class="card-head">
-      <h2>🔮 ML Forecast Details</h2>
+      <h2>ML Forecast Details</h2>
       <span class="badge">{{ f.model_name }}</span>
     </div>
     <div class="stats-grid">
@@ -181,7 +181,7 @@
 
   <!-- Optional custom range form -->
   <details class="card">
-    <summary class="summary-toggle">➕ Add exact start &amp; end range</summary>
+    <summary class="summary-toggle">+ Add exact start &amp; end range</summary>
     <form class="stack-sm" style="margin-top:.75rem"
           hx-post="/period/add"
           hx-target="#period-panel"
@@ -227,7 +227,7 @@
       <li>
         <div>
           <p class="name">{{ h.range }} <span class="muted">({{ h.days }}d)</span></p>
-          {% if h.is_istihadah %}<p class="warn-text">⚠️ &gt;15 days (istihadah)</p>{% endif %}
+          {% if h.is_istihadah %}<p class="warn-text">&gt;15 days (istihadah)</p>{% endif %}
           {% if !h.meta.is_empty() %}<p class="muted">{{ h.meta }}</p>{% endif %}
         </div>
         <button class="link-danger"
