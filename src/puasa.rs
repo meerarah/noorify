@@ -1,8 +1,10 @@
-//! Puasa page handlers.
+//! Puasa & Qada' page handlers with 3 focused sub-tabs:
+//! Puasa (calendar) · Qada' Puasa · Qada' Solat.
 
 use crate::{
     AppState, cycle, db,
-    fasting::{self, FastEntry, FastStatus},
+    fasting::{self, FastEntry, FastStatus, FastType},
+    prayer::Prayer,
     routes::AppError,
 };
 use askama::Template;
@@ -21,13 +23,27 @@ pub struct Cell {
     dot: &'static str,
 }
 
+pub struct QadaPrayerRow {
+    slug: &'static str,
+    label: &'static str,
+    count: i64,
+}
+
+pub struct MissedPrayerItem {
+    date: String,
+    slug: String,
+    label: &'static str,
+}
+
 #[derive(Template)]
 #[template(path = "puasa_panel.html")]
 pub struct PuasaPanel {
+    tab: String,
     remaining: usize,
     replaced: usize,
     owed: usize,
-    missed_solat: i64,
+    qada_puasa_pct: i64,
+    total_qada_solat: i64,
     month: String,
     month_label: String,
     prev_month: String,
@@ -37,6 +53,8 @@ pub struct PuasaPanel {
     selected_label: String,
     selected_in_period: bool,
     has_entry: bool,
+    qada_prayers: Vec<QadaPrayerRow>,
+    missed_list: Vec<MissedPrayerItem>,
 }
 
 #[derive(Template)]
@@ -47,8 +65,9 @@ pub struct PuasaPage {
     panel: PuasaPanel,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Default)]
 pub struct ViewQuery {
+    tab: Option<String>,   // "puasa" | "qada_puasa" | "qada_solat"
     month: Option<String>, // "YYYY-MM"
     day: Option<String>,   // "YYYY-MM-DD"
 }
@@ -58,6 +77,19 @@ pub struct DayForm {
     kind: Option<String>,
     status: Option<String>,
     clear: Option<String>,
+}
+
+#[derive(Deserialize)]
+pub struct DeltaForm {
+    delta: i64,
+}
+
+fn clean_tab(t: Option<&str>) -> String {
+    match t {
+        Some("qada_puasa") => "qada_puasa".into(),
+        Some("qada_solat") => "qada_solat".into(),
+        _ => "puasa".into(),
+    }
 }
 
 fn dot_class(s: FastStatus) -> &'static str {
@@ -73,29 +105,53 @@ fn parse_month(s: Option<&str>, fallback: NaiveDate) -> NaiveDate {
         .unwrap_or_else(|| fallback.with_day(1).unwrap())
 }
 
-async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) -> anyhow::Result<PuasaPanel> {
+async fn build_panel(
+    state: &AppState,
+    tab: &str,
+    month: NaiveDate,
+    selected: NaiveDate,
+) -> anyhow::Result<PuasaPanel> {
     let today = Local::now().date_naive();
     let next = month + Months::new(1);
     let last = next.pred_opt().unwrap();
 
     let summary = fasting::qada_puasa(&db::all_fasts(&state.pool).await?);
+    let qada_puasa_pct = if summary.owed == 0 {
+        100
+    } else {
+        ((summary.replaced.min(summary.owed) as f64 / summary.owed as f64) * 100.0).round() as i64
+    };
+
     let entries = db::fasts_between(&state.pool, month, last).await?;
-    let entry = db::fasts_between(&state.pool, selected, selected).await?.remove(&selected);
+    let entry = db::fasts_between(&state.pool, selected, selected)
+        .await?
+        .remove(&selected);
     let period_enabled = db::period_enabled(&state.pool).await?;
-    let periods = if period_enabled { db::all_periods(&state.pool).await? } else { vec![] };
+    let periods = if period_enabled {
+        db::all_periods(&state.pool).await?
+    } else {
+        vec![]
+    };
     let selected_in_period = cycle::active_on(&periods, selected, today).is_some();
 
-    // Monday-first calendar with leading blanks
     let blanks = month.weekday().num_days_from_monday() as usize;
     let mut cells: Vec<Option<Cell>> = (0..blanks).map(|_| None).collect();
     for d in month.iter_days().take_while(|d| *d <= last) {
         let e = entries.get(&d);
         let in_period = cycle::active_on(&periods, d, today).is_some();
         let mut classes = String::from("day");
-        if d == selected { classes += " selected"; }
-        if d == today { classes += " today"; }
-        if in_period { classes += " period-day"; }
-        if e.is_none() && fasting::is_mon_thu(d) { classes += " sunnah"; }
+        if d == selected {
+            classes += " selected";
+        }
+        if d == today {
+            classes += " today";
+        }
+        if in_period {
+            classes += " period-day";
+        }
+        if e.is_none() && fasting::is_mon_thu(d) {
+            classes += " sunnah";
+        }
         cells.push(Some(Cell {
             day: d.day(),
             date: d.to_string(),
@@ -104,11 +160,36 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
         }));
     }
 
+    let qada_counts = db::qada_solat_counts(&state.pool).await?;
+    let qada_prayers = Prayer::ALL
+        .into_iter()
+        .map(|p| QadaPrayerRow {
+            slug: p.slug(),
+            label: p.label(),
+            count: *qada_counts.get(p.slug()).unwrap_or(&0),
+        })
+        .collect();
+
+    let missed_list = db::missed_prayers(&state.pool)
+        .await?
+        .into_iter()
+        .filter_map(|(date, slug)| {
+            let p = slug.parse::<Prayer>().ok()?;
+            Some(MissedPrayerItem {
+                date,
+                slug,
+                label: p.label(),
+            })
+        })
+        .collect();
+
     Ok(PuasaPanel {
+        tab: tab.to_string(),
         remaining: summary.remaining,
         replaced: summary.replaced,
         owed: summary.owed,
-        missed_solat: db::count_missed_solat(&state.pool).await?,
+        qada_puasa_pct,
+        total_qada_solat: db::total_qada_solat(&state.pool).await?,
         month: month.format("%Y-%m").to_string(),
         month_label: month.format("%B %Y").to_string(),
         prev_month: (month - Months::new(1)).format("%Y-%m").to_string(),
@@ -118,33 +199,45 @@ async fn build_panel(state: &AppState, month: NaiveDate, selected: NaiveDate) ->
         selected_label: selected.format("%A, %-d %B").to_string(),
         selected_in_period,
         has_entry: entry.is_some(),
+        qada_prayers,
+        missed_list,
     })
 }
 
-fn resolve(q: &ViewQuery) -> (NaiveDate, NaiveDate) {
+fn resolve(q: &ViewQuery) -> (String, NaiveDate, NaiveDate) {
     let today = Local::now().date_naive();
+    let tab = clean_tab(q.tab.as_deref());
     let selected = q.day.as_deref().and_then(|d| d.parse().ok());
     let month = parse_month(q.month.as_deref(), selected.unwrap_or(today));
-    // Default selection: today if it's in this month, else the 1st
-    let selected = selected.unwrap_or(if today.with_day(1) == Some(month) { today } else { month });
-    (month, selected)
+    let selected = selected.unwrap_or(if today.with_day(1) == Some(month) {
+        today
+    } else {
+        month
+    });
+    (tab, month, selected)
 }
 
 /// Full page: GET /puasa
-pub async fn page(State(state): State<AppState>, Query(q): Query<ViewQuery>) -> Result<Html<String>, AppError> {
-    let (month, selected) = resolve(&q);
+pub async fn page(
+    State(state): State<AppState>,
+    Query(q): Query<ViewQuery>,
+) -> Result<Html<String>, AppError> {
+    let (tab, month, selected) = resolve(&q);
     let period_enabled = db::period_enabled(&state.pool).await?;
-    let panel = build_panel(&state, month, selected).await?;
+    let panel = build_panel(&state, &tab, month, selected).await?;
     Ok(Html(PuasaPage { nav: "puasa", period_enabled, panel }.render()?))
 }
 
-/// htmx partial: GET /puasa/panel (month navigation, selecting a day)
-pub async fn panel(State(state): State<AppState>, Query(q): Query<ViewQuery>) -> Result<Html<String>, AppError> {
-    let (month, selected) = resolve(&q);
-    Ok(Html(build_panel(&state, month, selected).await?.render()?))
+/// htmx partial: GET /puasa/panel
+pub async fn panel(
+    State(state): State<AppState>,
+    Query(q): Query<ViewQuery>,
+) -> Result<Html<String>, AppError> {
+    let (tab, month, selected) = resolve(&q);
+    Ok(Html(build_panel(&state, &tab, month, selected).await?.render()?))
 }
 
-/// htmx: POST /puasa/day/{date}. Set type/status or clear the day.
+/// htmx: POST /puasa/day/{date}
 pub async fn update_day(
     State(state): State<AppState>,
     Path(date): Path<String>,
@@ -158,18 +251,78 @@ pub async fn update_day(
     let new = if f.clear.is_some() {
         None
     } else {
-        let kind = f.kind.as_deref().and_then(|k| k.parse().ok()).or(current.map(|e| e.kind));
+        let kind = f
+            .kind
+            .as_deref()
+            .and_then(|k| k.parse().ok())
+            .or(current.map(|e| e.kind));
         let status = f
             .status
             .as_deref()
             .and_then(|s| s.parse().ok())
             .or(current.map(|e| e.status))
             .unwrap_or(FastStatus::Fasted);
-        // A status without a type means nothing to save yet
         kind.map(|kind| FastEntry { kind, status }).or(current)
     };
     db::set_fast(&state.pool, date, new).await?;
 
-    let panel = build_panel(&state, date.with_day(1).unwrap(), date).await?;
+    let panel = build_panel(&state, "puasa", date.with_day(1).unwrap(), date).await?;
     Ok(Html(panel.render()?).into_response())
+}
+
+/// htmx: POST /puasa/qada-puasa/today — 1-tap log today as a completed Qada' fast.
+pub async fn log_qada_puasa_today(State(state): State<AppState>) -> Result<Html<String>, AppError> {
+    let today = Local::now().date_naive();
+    db::set_fast(
+        &state.pool,
+        today,
+        Some(FastEntry {
+            kind: FastType::Qada,
+            status: FastStatus::Fasted,
+        }),
+    )
+    .await?;
+    Ok(Html(
+        build_panel(&state, "qada_puasa", today.with_day(1).unwrap(), today)
+            .await?
+            .render()?,
+    ))
+}
+
+/// htmx: POST /puasa/qada-solat/{prayer} — adjust past qada' solat counter (+1 / -1).
+pub async fn adjust_qada_solat(
+    State(state): State<AppState>,
+    Path(slug): Path<String>,
+    Form(f): Form<DeltaForm>,
+) -> Result<Response, AppError> {
+    let Ok(p) = slug.parse::<Prayer>() else {
+        return Ok(StatusCode::NOT_FOUND.into_response());
+    };
+    let delta = f.delta.clamp(-1, 1);
+    db::adjust_qada_solat(&state.pool, p.slug(), delta).await?;
+    let today = Local::now().date_naive();
+    Ok(Html(
+        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today)
+            .await?
+            .render()?,
+    )
+    .into_response())
+}
+
+/// htmx: POST /puasa/qada-solat/replace/{date}/{prayer} — mark a missed prayer as replaced.
+pub async fn replace_missed_prayer(
+    State(state): State<AppState>,
+    Path((date_str, slug)): Path<(String, String)>,
+) -> Result<Response, AppError> {
+    let (Ok(date), Ok(p)) = (date_str.parse::<NaiveDate>(), slug.parse::<Prayer>()) else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    db::set_status(&state.pool, date, p.slug(), Some("done")).await?;
+    let today = Local::now().date_naive();
+    Ok(Html(
+        build_panel(&state, "qada_solat", today.with_day(1).unwrap(), today)
+            .await?
+            .render()?,
+    )
+    .into_response())
 }

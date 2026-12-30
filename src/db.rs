@@ -94,7 +94,56 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS qada_solat (
+            prayer TEXT PRIMARY KEY,
+            count  INTEGER NOT NULL DEFAULT 0
+        )",
+    )
+    .execute(pool)
+    .await?;
     Ok(())
+}
+
+// ---------- Qada' Solat ----------
+
+pub async fn qada_solat_counts(pool: &SqlitePool) -> Result<HashMap<String, i64>> {
+    let rows: Vec<(String, i64)> = sqlx::query_as("SELECT prayer, count FROM qada_solat")
+        .fetch_all(pool)
+        .await?;
+    Ok(rows.into_iter().collect())
+}
+
+pub async fn adjust_qada_solat(pool: &SqlitePool, prayer: &str, delta: i64) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO qada_solat (prayer, count) VALUES (?, MAX(0, ?))
+         ON CONFLICT(prayer) DO UPDATE SET count = MAX(0, qada_solat.count + ?)",
+    )
+    .bind(prayer)
+    .bind(delta)
+    .bind(delta)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Recent prayers marked "missed" in prayer_log (date, prayer_slug).
+pub async fn missed_prayers(pool: &SqlitePool) -> Result<Vec<(String, String)>> {
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT date, prayer FROM prayer_log WHERE status = 'missed' ORDER BY date DESC LIMIT 15",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows)
+}
+
+/// Total qada' solat owed: missed prayers from Solat tab + manual past qada' counts.
+pub async fn total_qada_solat(pool: &SqlitePool) -> Result<i64> {
+    let missed = count_missed_solat(pool).await?;
+    let (extra,): (i64,) = sqlx::query_as("SELECT COALESCE(SUM(count), 0) FROM qada_solat")
+        .fetch_one(pool)
+        .await?;
+    Ok(missed + extra)
 }
 
 // ---------- Ibadah Extras (Zikir, Quran, Sedekah, Weekly Stats) ----------
@@ -262,7 +311,7 @@ pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {
 }
 
 pub async fn delete_all_data(pool: &SqlitePool) -> Result<()> {
-    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log"] {
+    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log", "qada_solat"] {
         sqlx::query(&format!("DELETE FROM {table}")).execute(pool).await?;
     }
     Ok(())

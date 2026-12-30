@@ -1,17 +1,29 @@
 <div id="puasa-panel" class="stack">
   <div class="summary-strip">
-    <div class="metric"><span class="metric-val">{{ remaining }}</span><span class="metric-lbl">Qada' puasa left</span></div>
-    <div class="metric"><span class="metric-val">{{ replaced }}/{{ owed }}</span><span class="metric-lbl">Replaced</span></div>
-    <div class="metric"><span class="metric-val">{{ missed_solat }}</span><span class="metric-lbl">Qada' solat</span></div>
+    <div class="metric"><span class="metric-val">{{ remaining }}</span><span class="metric-lbl">Qada' puasa</span></div>
+    <div class="metric"><span class="metric-val">{{ total_qada_solat }}</span><span class="metric-lbl">Qada' solat</span></div>
   </div>
 
+  <div class="tabs">
+    <button class="tab {% if tab == "puasa" %}active{% endif %}"
+            hx-get="/puasa/panel?tab=puasa&month={{ month }}"
+            hx-target="#puasa-panel" hx-swap="outerHTML">Puasa</button>
+    <button class="tab {% if tab == "qada_puasa" %}active{% endif %}"
+            hx-get="/puasa/panel?tab=qada_puasa"
+            hx-target="#puasa-panel" hx-swap="outerHTML">Qada' Puasa</button>
+    <button class="tab {% if tab == "qada_solat" %}active{% endif %}"
+            hx-get="/puasa/panel?tab=qada_solat"
+            hx-target="#puasa-panel" hx-swap="outerHTML">Qada' Solat</button>
+  </div>
+
+  {% if tab == "puasa" %}
   <section class="card">
     <div class="cal-nav">
       <button class="nav-btn" aria-label="Previous month"
-              hx-get="/puasa/panel?month={{ prev_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">‹</button>
+              hx-get="/puasa/panel?tab=puasa&month={{ prev_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">‹</button>
       <h2>{{ month_label }}</h2>
       <button class="nav-btn" aria-label="Next month"
-              hx-get="/puasa/panel?month={{ next_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">›</button>
+              hx-get="/puasa/panel?tab=puasa&month={{ next_month }}" hx-target="#puasa-panel" hx-swap="outerHTML">›</button>
     </div>
 
     <div class="calendar">
@@ -20,7 +32,7 @@
       {% for cell in cells %}
         {% if let Some(c) = cell %}
           <button class="{{ c.classes }}"
-                  hx-get="/puasa/panel?month={{ month }}&day={{ c.date }}"
+                  hx-get="/puasa/panel?tab=puasa&month={{ month }}&day={{ c.date }}"
                   hx-target="#puasa-panel" hx-swap="outerHTML">
             {{ c.day }}
             {% if !c.dot.is_empty() %}<span class="{{ c.dot }}"></span>{% endif %}
@@ -77,4 +89,70 @@
               hx-target="#puasa-panel" hx-swap="outerHTML">Ramadan Missed</button>
     </div>
   </section>
+
+  {% else if tab == "qada_puasa" %}
+  <section class="card stack">
+    <div class="row">
+      <div>
+        <p class="muted">Remaining to replace</p>
+        <p class="hero-name" style="color:var(--fg)">{{ remaining }} days</p>
+      </div>
+      <span class="badge">{{ replaced }} / {{ owed }} replaced</span>
+    </div>
+    <div class="progress-bar"><span style="width: {{ qada_puasa_pct }}%"></span></div>
+    <div class="chips">
+      <button class="btn-primary"
+              hx-post="/puasa/qada-puasa/today"
+              hx-target="#puasa-panel" hx-swap="outerHTML">Log 1 Qada' Fast today</button>
+      <button class="chip"
+              hx-get="/puasa/panel?tab=puasa&month={{ month }}"
+              hx-target="#puasa-panel" hx-swap="outerHTML">Open Puasa calendar</button>
+    </div>
+    <p class="hint">Ramadan days marked as Haid or Missed in the Puasa calendar are added here automatically.</p>
+  </section>
+
+  {% else %}
+  {% if !missed_list.is_empty() %}
+  <section class="card stack-sm">
+    <h2>Missed from Solat tracker</h2>
+    <ul class="list">
+      {% for m in missed_list %}
+      <li>
+        <div>
+          <p class="name">{{ m.label }}</p>
+          <p class="muted">{{ m.date }}</p>
+        </div>
+        <button class="chip on"
+                hx-post="/puasa/qada-solat/replace/{{ m.date }}/{{ m.slug }}"
+                hx-target="#puasa-panel" hx-swap="outerHTML">Mark replaced</button>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="card stack-sm">
+    <div class="row">
+      <h2>Past Qada' Solat</h2>
+      <span class="muted">Tap +1 owed or -1 replaced</span>
+    </div>
+    <ul class="list">
+      {% for p in qada_prayers %}
+      <li>
+        <span class="name">{{ p.label }}</span>
+        <div class="chips" style="align-items:center">
+          <button class="chip"
+                  hx-post="/puasa/qada-solat/{{ p.slug }}" hx-vals='{"delta": -1}'
+                  hx-target="#puasa-panel" hx-swap="outerHTML">-1</button>
+          <strong style="min-width:2rem;text-align:center">{{ p.count }}</strong>
+          <button class="chip"
+                  hx-post="/puasa/qada-solat/{{ p.slug }}" hx-vals='{"delta": 1}'
+                  hx-target="#puasa-panel" hx-swap="outerHTML">+1</button>
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="hint">Solat missed during haid does not need to be replaced.</p>
+  </section>
+  {% endif %}
 </div>
