@@ -110,6 +110,58 @@ pub async fn migrate(pool: &SqlitePool) -> Result<()> {
     )
     .execute(pool)
     .await?;
+    sqlx::query(
+        "CREATE TABLE IF NOT EXISTS quran_diary (
+            date       TEXT PRIMARY KEY,
+            pages_read INTEGER NOT NULL DEFAULT 0,
+            surah      TEXT NOT NULL DEFAULT '',
+            notes      TEXT NOT NULL DEFAULT ''
+        )",
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+// ---------- Quran Daily Diary ----------
+
+#[derive(Default)]
+pub struct QuranDiary {
+    pub pages_read: i64,
+    pub surah: String,
+    pub notes: String,
+}
+
+pub async fn get_quran_diary(pool: &SqlitePool, date: NaiveDate) -> Result<QuranDiary> {
+    let row: Option<(i64, String, String)> =
+        sqlx::query_as("SELECT pages_read, surah, notes FROM quran_diary WHERE date = ?")
+            .bind(date.to_string())
+            .fetch_optional(pool)
+            .await?;
+    Ok(row.map_or_else(QuranDiary::default, |(pages_read, surah, notes)| QuranDiary {
+        pages_read,
+        surah,
+        notes,
+    }))
+}
+
+pub async fn save_quran_diary(
+    pool: &SqlitePool,
+    date: NaiveDate,
+    pages_read: i64,
+    surah: &str,
+    notes: &str,
+) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO quran_diary (date, pages_read, surah, notes) VALUES (?, ?, ?, ?)
+         ON CONFLICT(date) DO UPDATE SET pages_read = excluded.pages_read, surah = excluded.surah, notes = excluded.notes",
+    )
+    .bind(date.to_string())
+    .bind(pages_read.max(0))
+    .bind(surah)
+    .bind(notes)
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
@@ -384,7 +436,7 @@ pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {
 }
 
 pub async fn delete_all_data(pool: &SqlitePool) -> Result<()> {
-    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "sedekah_log", "qada_solat", "qada_puasa_days"] {
+    for table in ["prayer_log", "fast_log", "period_days", "period_log", "chat_log", "zikir_log", "quran_progress", "quran_diary", "sedekah_log", "qada_solat", "qada_puasa_days"] {
         sqlx::query(&format!("DELETE FROM {table}")).execute(pool).await?;
     }
     Ok(())

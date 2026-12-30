@@ -74,6 +74,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/ibadah/panel", get(ibadah::panel))
         .route("/ibadah/zikir", post(ibadah::zikir_tap))
         .route("/ibadah/quran", post(ibadah::quran_update))
+        .route("/ibadah/quran/diary", post(ibadah::quran_diary_save))
         .route("/ibadah/sedekah", post(ibadah::sedekah_add))
         .route("/ibadah/sedekah/{id}/delete", post(ibadah::sedekah_delete))
         .route("/settings", get(settings::page))

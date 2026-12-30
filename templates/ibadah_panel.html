@@ -55,11 +55,91 @@
   </section>
 
   {% else if tab == "quran" %}
+  <!-- Date Navigation + Cute Rose Garden Illustration + Daily Quran Diary -->
   <section class="card stack">
+    <div class="cal-nav" style="margin-bottom:0">
+      <button class="nav-btn" aria-label="Previous day"
+              hx-get="/ibadah/panel?tab=quran&day={{ diary_prev }}"
+              hx-target="#ibadah-panel" hx-swap="outerHTML">‹</button>
+      <div style="text-align:center">
+        <h2>{{ diary_label }}</h2>
+        {% if !diary_is_today %}
+        <button class="link-danger" style="color:var(--accent)"
+                hx-get="/ibadah/panel?tab=quran"
+                hx-target="#ibadah-panel" hx-swap="outerHTML">Back to Today</button>
+        {% else %}
+        <p class="muted">Today's Quran Diary</p>
+        {% endif %}
+      </div>
+      {% if diary_is_today %}
+      <span style="width:2rem"></span>
+      {% else %}
+      <button class="nav-btn" aria-label="Next day"
+              hx-get="/ibadah/panel?tab=quran&day={{ diary_next }}"
+              hx-target="#ibadah-panel" hx-swap="outerHTML">›</button>
+      {% endif %}
+    </div>
+
+    <!-- Cute Rose Garden Quran & Crescent Illustration -->
+    <div class="diary-banner">
+      <svg class="diary-art" viewBox="0 0 120 84" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <rect x="6" y="6" width="108" height="72" rx="8" fill="#FFEBF2"/>
+        <!-- Crescent moon -->
+        <path d="M95 18a11 11 0 1 0 8 18 9 9 0 1 1-8-18z" fill="#D462A9"/>
+        <circle cx="80" cy="20" r="2" fill="#EB88C0"/>
+        <circle cx="104" cy="30" r="1.5" fill="#EB88C0"/>
+        <!-- Rehal stand -->
+        <path d="M36 66L58 50L80 66" stroke="#B6438A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        <!-- Open Quran pages -->
+        <path d="M24 34C34 30 46 31 58 38C70 31 82 30 92 34V56C82 52 70 53 58 60C46 53 34 52 24 56V34Z" fill="#FFFFFF" stroke="#B6438A" stroke-width="2.2" stroke-linejoin="round"/>
+        <line x1="58" y1="38" x2="58" y2="60" stroke="#EB88C0" stroke-width="1.8"/>
+        <!-- Soft page lines -->
+        <line x1="32" y1="41" x2="50" y2="44" stroke="#FFCCEB" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="32" y1="47" x2="50" y2="50" stroke="#FFCCEB" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="66" y1="44" x2="84" y2="41" stroke="#FFCCEB" stroke-width="2.2" stroke-linecap="round"/>
+        <line x1="66" y1="50" x2="84" y2="47" stroke="#FFCCEB" stroke-width="2.2" stroke-linecap="round"/>
+        <!-- Cute bookmark ribbon -->
+        <path d="M62 36V48L65 45.5L68 48V34" fill="#D462A9"/>
+      </svg>
+      <div class="stack-sm" style="gap:.25rem">
+        <strong>Surah Sunat for this day</strong>
+        {% for s in sunat_surahs %}
+        <p class="muted"><strong style="color:var(--fg)">{{ s.name }}</strong> · {{ s.when }}</p>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Daily Quran Diary Form -->
+    <form class="stack-sm"
+          hx-post="/ibadah/quran/diary"
+          hx-target="#ibadah-panel" hx-swap="outerHTML">
+      <input type="hidden" name="date" value="{{ diary_date }}">
+      <div class="grid-2">
+        <label class="field-lbl">Pages read
+          <input type="number" name="pages_read" min="0" max="604" value="{{ diary_pages }}" placeholder="e.g. 4">
+        </label>
+        <label class="field-lbl">Surah / milestone
+          <input type="text" name="surah" value="{{ diary_surah }}" placeholder="e.g. Completed Al-Kahfi">
+        </label>
+      </div>
+      <label class="field-lbl">Diary reflection
+        <textarea name="notes" rows="3" placeholder="Write what you read or reflected on today…">{{ diary_notes }}</textarea>
+      </label>
+      <div class="row">
+        <button type="submit" class="btn-primary">Save diary</button>
+        {% if diary_saved %}
+        <span class="badge">Saved</span>
+        {% endif %}
+      </div>
+    </form>
+  </section>
+
+  <!-- Overall Khatam Progress -->
+  <section class="card stack-sm">
     <div class="row">
       <div>
-        <p class="muted">Current progress</p>
-        <p class="hero-name" style="color:var(--fg)">Juz {{ quran_juz }} · Page {{ quran_page }}</p>
+        <p class="muted">Overall khatam progress</p>
+        <p class="name" style="font-size:1.15rem">Juz {{ quran_juz }} · Page {{ quran_page }}</p>
       </div>
       <span class="badge">{{ quran_pct }}% of 604</span>
     </div>
