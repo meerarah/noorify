@@ -340,3 +340,7 @@ textarea { resize: vertical; }
   padding: 0; border: none; background: transparent; accent-color: var(--vintage); cursor: pointer;
 }
 .quran-slider:focus { box-shadow: none; }
+
+.puasa-strip { justify-content: space-between; align-items: center; padding: .75rem 1.25rem; }
+.puasa-metrics { display: flex; gap: 1.75rem; flex-wrap: wrap; }
+.puasa-cat { width: 64px; height: 64px; object-fit: contain; border-radius: var(--r-sm); flex-shrink: 0; }
