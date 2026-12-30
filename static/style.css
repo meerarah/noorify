@@ -357,3 +357,20 @@ textarea { resize: vertical; }
 .bar-fill { width: 100%; background: var(--vintage); border-radius: var(--r-sm) var(--r-sm) 0 0; min-height: 2px; transition: height .25s ease; }
 .bar-lbl { font-size: .72rem; font-weight: 600; color: var(--muted); }
 .bar-cnt { font-size: .7rem; color: var(--accent); font-weight: 600; }
+
+/* ---------- Hero Illustration, Solat Chart, Cycle Trend & Zikir Ring ---------- */
+.hero-left { display: flex; align-items: center; gap: 1rem; }
+.hero-art { width: 56px; height: 56px; flex-shrink: 0; }
+
+.solat-chart { display: grid; grid-template-columns: repeat(7, 1fr); gap: .45rem; align-items: end; padding-top: .35rem; }
+.cycle-chart { display: flex; justify-content: space-around; gap: .5rem; align-items: end; padding: .35rem 0 .25rem; }
+.solat-track { height: 84px; max-width: 34px; }
+.bar-today { background: var(--climbing); }
+.bar-pred { background: var(--dusty-rose); border: 1.5px dashed var(--vintage); }
+
+.zikir-ring-wrap { position: relative; width: 152px; height: 152px; display: grid; place-items: center; }
+.zikir-ring { width: 152px; height: 152px; transform: rotate(-90deg); }
+.ring-bg { fill: none; stroke: var(--rose-water); stroke-width: 8; }
+.ring-fg { fill: none; stroke: var(--vintage); stroke-width: 8; stroke-linecap: round; transition: stroke-dashoffset .25s ease; }
+.zikir-center { position: absolute; text-align: center; display: grid; gap: .15rem; }
+.zikir-center .zikir-count { font-size: 2.4rem; }

@@ -52,6 +52,13 @@ pub struct SolatList {
     active_period: Option<ActivePeriod>,
 }
 
+pub struct SolatDayBar {
+    label: String,
+    count: i64,
+    height_pct: i64,
+    is_today: bool,
+}
+
 #[derive(Template)]
 #[template(path = "index.html")]
 pub struct IndexPage {
@@ -62,6 +69,8 @@ pub struct IndexPage {
     next_at_ms: i64,
     error: Option<String>,
     list: SolatList,
+    week_bars: Vec<SolatDayBar>,
+    week_total: i64,
 }
 
 /// Status cycle when tapping: none -> done -> late -> missed -> none
@@ -145,6 +154,18 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
         None => (String::new(), 0),
     };
 
+    let daily = db::solat_daily_counts(&state.pool, today, 7).await?;
+    let week_total: i64 = daily.iter().map(|(_, c)| *c).sum();
+    let week_bars: Vec<SolatDayBar> = daily
+        .into_iter()
+        .map(|(d, c)| SolatDayBar {
+            label: if d == today { "Today".into() } else { d.format("%a").to_string() },
+            count: c,
+            height_pct: (c * 20).clamp(0, 100),
+            is_today: d == today,
+        })
+        .collect();
+
     let page = IndexPage {
         nav: "solat",
         period_enabled,
@@ -153,6 +174,8 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
         next_at_ms,
         error,
         list: build_list(times.as_ref(), &log, active_period),
+        week_bars,
+        week_total,
     };
     Ok(Html(page.render()?))
 }

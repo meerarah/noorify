@@ -39,6 +39,13 @@ pub struct PeriodRow {
     is_istihadah: bool,
 }
 
+pub struct CycleBar {
+    label: String,
+    days: i64,
+    height_pct: i64,
+    is_predicted: bool,
+}
+
 pub struct ForecastView {
     predicted_date: String,
     days_until: i64,
@@ -63,6 +70,7 @@ pub struct PeriodPanel {
     cells: Vec<Option<CalCell>>,
     active: Option<ActivePeriod>,
     forecast: Option<ForecastView>,
+    cycle_bars: Vec<CycleBar>,
     history: Vec<PeriodRow>,
 }
 
@@ -138,6 +146,40 @@ async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<Perio
         }));
     }
 
+    // Build cycle length trend bars (chronological, up to last 5 cycles + ML prediction)
+    let mut chrono_periods = periods.clone();
+    chrono_periods.sort_by_key(|p| p.start_date);
+    let mut cycle_bars: Vec<CycleBar> = chrono_periods
+        .windows(2)
+        .filter_map(|w| {
+            let len = (w[1].start_date - w[0].start_date).num_days();
+            if (15..=60).contains(&len) {
+                Some(CycleBar {
+                    label: w[0].start_date.format("%b").to_string(),
+                    days: len,
+                    height_pct: ((len as f64 / 40.0) * 100.0).round().clamp(15.0, 100.0) as i64,
+                    is_predicted: false,
+                })
+            } else {
+                None
+            }
+        })
+        .collect();
+    if cycle_bars.len() > 5 {
+        cycle_bars = cycle_bars.split_off(cycle_bars.len() - 5);
+    }
+    if let Some(f) = &raw_forecast {
+        if !cycle_bars.is_empty() {
+            let d = f.avg_cycle_days.round() as i64;
+            cycle_bars.push(CycleBar {
+                label: "Next".into(),
+                days: d,
+                height_pct: ((d as f64 / 40.0) * 100.0).round().clamp(15.0, 100.0) as i64,
+                is_predicted: true,
+            });
+        }
+    }
+
     let forecast = raw_forecast.map(|f| ForecastView {
         predicted_date: f.predicted_start.format("%-d %b %Y").to_string(),
         days_until: (f.predicted_start - today).num_days(),
@@ -202,6 +244,7 @@ async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<Perio
         cells,
         active,
         forecast,
+        cycle_bars,
         history,
     })
 }

@@ -32,8 +32,16 @@
     </div>
 
     <div class="zikir-box">
-      <p class="muted">{{ selected_label }}</p>
-      <p class="zikir-count">{{ selected_count }}</p>
+      <div class="zikir-ring-wrap">
+        <svg class="zikir-ring" viewBox="0 0 128 128" aria-hidden="true">
+          <circle class="ring-bg" cx="64" cy="64" r="54"/>
+          <circle class="ring-fg" cx="64" cy="64" r="54" stroke-dasharray="339.3" stroke-dashoffset="{{ zikir_ring_offset }}"/>
+        </svg>
+        <div class="zikir-center">
+          <p class="zikir-count">{{ selected_count }}</p>
+          <p class="muted" style="font-size:.74rem">{{ selected_label }}</p>
+        </div>
+      </div>
       <div class="chips" style="align-items:center">
         <button class="tasbih-btn"
                 hx-post="/ibadah/zikir"

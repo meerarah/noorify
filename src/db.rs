@@ -396,6 +396,30 @@ pub async fn solat_last_7_days(pool: &SqlitePool, today: NaiveDate) -> Result<i6
     Ok(n)
 }
 
+/// Daily completed prayer counts (done or late) for the last `days` days ending on `today`.
+pub async fn solat_daily_counts(pool: &SqlitePool, today: NaiveDate, days: i64) -> Result<Vec<(NaiveDate, i64)>> {
+    let from = today - chrono::Duration::days(days - 1);
+    let rows: Vec<(String, i64)> = sqlx::query_as(
+        "SELECT date, COUNT(*) FROM prayer_log
+         WHERE date BETWEEN ? AND ? AND status IN ('done', 'late')
+         GROUP BY date",
+    )
+    .bind(from.to_string())
+    .bind(today.to_string())
+    .fetch_all(pool)
+    .await?;
+    let map: HashMap<NaiveDate, i64> = rows
+        .into_iter()
+        .filter_map(|(d, c)| Some((d.parse().ok()?, c)))
+        .collect();
+    let mut out = Vec::with_capacity(days as usize);
+    for i in 0..days {
+        let d = from + chrono::Duration::days(i);
+        out.push((d, *map.get(&d).unwrap_or(&0)));
+    }
+    Ok(out)
+}
+
 // ---------- Privacy: Data Export & Wipe (SRS AUTH-05, AUTH-06) ----------
 
 pub async fn export_all_json(pool: &SqlitePool) -> Result<serde_json::Value> {

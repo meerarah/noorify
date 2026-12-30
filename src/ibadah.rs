@@ -51,6 +51,7 @@ pub struct IbadahPanel {
     selected_label: &'static str,
     selected_count: i64,
     selected_target: i64,
+    zikir_ring_offset: String,
     presets: Vec<ZikirOption>,
     quran_juz: i64,
     quran_page: i64,
@@ -160,6 +161,10 @@ async fn build_panel(
 
     let (sel_slug, sel_label, sel_target) = find_preset(phrase_slug);
     let selected_count = *counts.get(sel_slug).unwrap_or(&0);
+    // SVG ring circumference = 2 * pi * 54 ≈ 339.29
+    let ring_pct = ((selected_count % sel_target) as f64 / sel_target as f64)
+        .max(if selected_count > 0 && selected_count % sel_target == 0 { 1.0 } else { 0.0 });
+    let zikir_ring_offset = format!("{:.1}", 339.29 * (1.0 - ring_pct));
     let presets = ZIKIR_PRESETS
         .iter()
         .map(|&(slug, label, _)| ZikirOption {
@@ -231,6 +236,7 @@ async fn build_panel(
         selected_label: sel_label,
         selected_count,
         selected_target: sel_target,
+        zikir_ring_offset,
         presets,
         quran_juz: quran.juz,
         quran_page: quran.page,

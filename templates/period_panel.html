@@ -102,6 +102,19 @@
         <h2>Forecast</h2>
         <span class="badge">{{ f.model_name }}</span>
       </div>
+      {% if !cycle_bars.is_empty() %}
+      <div class="cycle-chart" aria-label="Cycle length trend chart">
+        {% for b in cycle_bars %}
+        <div class="bar-col">
+          <span class="bar-val">{{ b.days }}d</span>
+          <div class="bar-track solat-track">
+            <div class="bar-fill {% if b.is_predicted %}bar-pred{% endif %}" style="height: {{ b.height_pct }}%"></div>
+          </div>
+          <span class="bar-lbl">{{ b.label }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
       <ul class="list">
         <li><span class="muted">Avg cycle</span><strong>{{ f.avg_cycle }} days</strong></li>
         <li><span class="muted">Avg period</span><strong>{{ f.avg_period }} days</strong></li>
