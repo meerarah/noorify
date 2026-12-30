@@ -49,8 +49,8 @@ main { width: 100%; max-width: 28rem; margin: 0 auto; padding: 1.25rem; flex: 1;
 
 .hero {
   border-radius: var(--r-lg); padding: 1.25rem; color: #fff;
-  background: linear-gradient(135deg, var(--climbing), var(--vintage));
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: var(--vintage);
+  border: 1px solid var(--vintage);
 }
 .hero-name { font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; }
 .countdown { font-family: ui-monospace, monospace; font-size: 2.2rem; font-variant-numeric: tabular-nums; margin-top: .3rem; }
@@ -103,10 +103,10 @@ main { width: 100%; max-width: 28rem; margin: 0 auto; padding: 1.25rem; flex: 1;
   aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
   border: 1px solid transparent; border-radius: var(--r-sm); background: none; color: inherit; font-size: .85rem; cursor: pointer;
 }
-.day:hover { background: rgba(235, 136, 192, 0.18); }
-.day.today { font-weight: 700; border-color: var(--border); }
+.day:hover { background: var(--rose-water); }
+.day.today { font-weight: 700; border-color: var(--dusty-rose); }
 .day.sunnah { color: var(--accent); }
-.day.selected { background: rgba(212, 98, 169, 0.18); border-color: var(--vintage); }
+.day.selected { background: var(--rose-water); border-color: var(--vintage); color: var(--fg); }
 .dot { display: inline-block; width: .35rem; height: .35rem; border-radius: 50%; margin-top: .12rem; }
 .dot.fasted { background: var(--vintage); }
 .dot.missed { background: var(--rose); }
@@ -128,28 +128,29 @@ main { width: 100%; max-width: 28rem; margin: 0 auto; padding: 1.25rem; flex: 1;
 
 /* ---------- Cycle, Settings & Banners ---------- */
 .hero.pink {
-  background: linear-gradient(135deg, var(--dusty-rose), var(--vintage));
+  background: var(--climbing);
+  border-color: var(--climbing);
   display: grid; gap: .35rem;
 }
 .hero-btn {
-  margin-top: .5rem; padding: .48rem .95rem; border-radius: var(--r-sm); border: 1px solid rgba(255, 255, 255, 0.55);
-  background: rgba(255, 255, 255, 0.18); color: #fff; font-weight: 600; font-size: .85rem; cursor: pointer; justify-self: start;
+  margin-top: .5rem; padding: .48rem .95rem; border-radius: var(--r-sm); border: 1px solid var(--petal);
+  background: var(--vintage); color: #fff; font-weight: 600; font-size: .85rem; cursor: pointer; justify-self: start;
 }
-.hero-btn:hover { background: rgba(255, 255, 255, 0.28); }
+.hero-btn:hover { background: var(--dusty-rose); border-color: var(--dusty-rose); }
 
 .banner { border-radius: var(--r-md); padding: .65rem .8rem; font-size: .83rem; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-bottom: .5rem; }
-.banner.pink { background: rgba(255, 173, 224, 0.28); color: var(--vintage); border: 1px solid rgba(212, 98, 169, 0.35); }
-.banner.warn { background: rgba(245, 158, 11, 0.14); color: #92400e; border: 1px solid rgba(245, 158, 11, 0.35); }
+.banner.pink { background: var(--rose-water); color: var(--fg); border: 1px solid var(--dusty-rose); }
+.banner.warn { background: #fef3c7; color: #92400e; border: 1px solid #f59e0b; }
 @media (prefers-color-scheme: dark) {
-  .banner.pink { background: rgba(235, 136, 192, 0.16); color: var(--tea-rose); }
-  .banner.warn { color: #fcd34d; }
+  .banner.pink { background: #331928; color: var(--petal); border-color: var(--climbing); }
+  .banner.warn { background: #3b2608; color: #fcd34d; }
 }
 .warn-text { color: var(--amber); font-size: .78rem; font-weight: 600; }
 
 .status.paused { border-style: dashed; opacity: .7; text-align: center; cursor: default; }
-.day.period-day { background: rgba(255, 173, 224, 0.32); }
+.day.period-day { background: var(--tea-rose); color: var(--fg); }
 
-.badge { font-size: .7rem; padding: .18rem .5rem; border-radius: var(--r-sm); background: rgba(235, 136, 192, 0.22); color: var(--accent); font-weight: 600; white-space: nowrap; }
+.badge { font-size: .7rem; padding: .18rem .5rem; border-radius: var(--r-sm); background: var(--rose-water); color: var(--vintage); font-weight: 600; white-space: nowrap; }
 .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; text-align: center; }
 .stat { font-size: 1.25rem; font-weight: 700; color: var(--accent); }
 
@@ -170,7 +171,7 @@ input, select {
 .bubble { border-radius: var(--r-md); padding: .65rem .85rem; font-size: .88rem; max-width: 92%; }
 .bubble.user { background: var(--vintage); color: #fff; justify-self: end; }
 .bubble.assistant { background: var(--bg); border: 1px solid var(--border); justify-self: start; }
-.bubble.action { background: rgba(255, 173, 224, 0.25); border: 1px solid rgba(212, 98, 169, 0.4); justify-self: start; font-weight: 500; }
+.bubble.action { background: var(--rose-water); border: 1px solid var(--dusty-rose); color: var(--fg); justify-self: start; font-weight: 500; }
 .msg-text { white-space: pre-line; }
 .citations { margin-top: .5rem; padding-top: .45rem; border-top: 1px solid var(--border); font-size: .74rem; color: var(--muted); }
 .cit-title { font-weight: 600; margin-bottom: .2rem; }
@@ -188,7 +189,7 @@ input, select {
 }
 .tasbih-btn:hover { background: var(--climbing); }
 .tasbih-btn:active { opacity: .88; }
-.progress-bar { height: .45rem; border-radius: var(--r-sm); background: rgba(235, 136, 192, 0.25); overflow: hidden; }
+.progress-bar { height: .45rem; border-radius: var(--r-sm); background: var(--rose-water); overflow: hidden; }
 .progress-bar span { display: block; height: 100%; background: var(--vintage); }
 .btn-danger { padding: .5rem 1rem; border-radius: var(--r-sm); border: none; background: var(--rose); color: #fff; font-weight: 600; font-size: .85rem; cursor: pointer; }
 
@@ -198,8 +199,8 @@ input, select {
 .cal-nav .nav-btn { padding: .2rem .45rem; font-size: 1rem; }
 .cal-selects { display: flex; gap: .35rem; flex: 1; justify-content: center; }
 .cal-selects select { width: auto; padding: .3rem .45rem; font-size: .83rem; font-weight: 600; border-radius: var(--r-sm); }
-.day.predicted-day { border: 1.5px dashed var(--dusty-rose); background: rgba(255, 204, 235, 0.25); }
-.day.istihadah-day { background: rgba(245, 158, 11, 0.2); }
+.day.predicted-day { border: 1.5px dashed var(--climbing); background: var(--rose-water); color: var(--fg); }
+.day.istihadah-day { background: #fef3c7; color: #92400e; }
 .dot.predicted { border: 1.5px solid var(--climbing); background: transparent; }
 .summary-toggle { cursor: pointer; font-weight: 600; font-size: .88rem; color: var(--accent); list-style: none; }
 .summary-toggle::-webkit-details-marker { display: none; }
