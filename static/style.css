@@ -186,3 +186,15 @@ input, select {
 .progress-bar { height: .6rem; border-radius: 999px; background: rgba(235, 136, 192, 0.25); overflow: hidden; }
 .progress-bar span { display: block; height: 100%; background: linear-gradient(90deg, var(--dusty-rose), var(--vintage)); border-radius: 999px; }
 .btn-danger { padding: .6rem 1.1rem; border-radius: 999px; border: none; background: var(--rose); color: #fff; font-weight: 600; cursor: pointer; }
+
+/* ---------- Period Calendar Navigation ---------- */
+.cal-nav { display: flex; align-items: center; justify-content: space-between; gap: .25rem; }
+.cal-arrows { display: flex; align-items: center; }
+.cal-nav .nav-btn { padding: .15rem .45rem; font-size: 1.25rem; }
+.cal-selects { display: flex; gap: .4rem; flex: 1; justify-content: center; }
+.cal-selects select { width: auto; padding: .35rem .55rem; font-size: .85rem; font-weight: 600; border-radius: .65rem; }
+.day.predicted-day { border: 1.5px dashed var(--dusty-rose); background: rgba(255, 204, 235, 0.28); }
+.day.istihadah-day { background: rgba(245, 158, 11, 0.22); }
+.dot.predicted { border: 1.5px solid var(--climbing); background: transparent; }
+.summary-toggle { cursor: pointer; font-weight: 600; color: var(--accent); list-style: none; }
+.summary-toggle::-webkit-details-marker { display: none; }

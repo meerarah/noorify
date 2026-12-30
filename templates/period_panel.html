@@ -3,6 +3,7 @@
   <div class="banner warn">{{ err }}</div>
   {% endif %}
 
+  <!-- Hero status / prediction card -->
   {% if let Some(a) = active %}
   <section class="hero pink">
     <p class="small">Period active</p>
@@ -16,38 +17,6 @@
             hx-post="/period/{{ a.id }}/end"
             hx-target="#period-panel"
             hx-swap="outerHTML">End period today</button>
-  </section>
-
-  <section class="card stack-sm">
-    <h2>Today's symptoms &amp; mood</h2>
-    <form class="stack-sm"
-          hx-post="/period/{{ a.id }}/notes"
-          hx-target="#period-panel"
-          hx-swap="outerHTML">
-      <div class="form-row">
-        <label>Flow
-          <select name="flow">
-            <option value="">—</option>
-            <option value="Light" {% if active_flow == "Light" %}selected{% endif %}>Light</option>
-            <option value="Medium" {% if active_flow == "Medium" %}selected{% endif %}>Medium</option>
-            <option value="Heavy" {% if active_flow == "Heavy" %}selected{% endif %}>Heavy</option>
-          </select>
-        </label>
-        <label>Mood
-          <select name="mood">
-            <option value="">—</option>
-            <option value="Calm" {% if active_mood == "Calm" %}selected{% endif %}>Calm</option>
-            <option value="Tired" {% if active_mood == "Tired" %}selected{% endif %}>Tired</option>
-            <option value="Emotional" {% if active_mood == "Emotional" %}selected{% endif %}>Emotional</option>
-            <option value="Energetic" {% if active_mood == "Energetic" %}selected{% endif %}>Energetic</option>
-          </select>
-        </label>
-      </div>
-      <label>Symptoms / notes
-        <input type="text" name="symptoms" value="{{ active_symptoms }}" placeholder="e.g. cramps, headache, fatigue">
-      </label>
-      <button type="submit" class="btn-primary">Save notes</button>
-    </form>
   </section>
   {% else %}
   <section class="hero pink">
@@ -66,7 +35,7 @@
     {% else %}
       <p class="small">Cycle tracker</p>
       <p class="hero-name">No cycles logged yet</p>
-      <p class="small">Log your period to unlock personalized ML cycle forecasting.</p>
+      <p class="small">Tap any day on the calendar below or start today to unlock ML forecasting.</p>
     {% endif %}
     <button class="hero-btn"
             hx-post="/period/start"
@@ -74,6 +43,126 @@
             hx-swap="outerHTML">🩸 Period started today</button>
   </section>
   {% endif %}
+
+  <!-- Interactive Period Calendar with Month & Year navigation -->
+  <section class="card stack-sm">
+    <div class="cal-nav">
+      <div class="cal-arrows">
+        <button class="nav-btn" title="Previous year" aria-label="Previous year"
+                hx-get="/period/panel?month={{ prev_year }}" hx-target="#period-panel" hx-swap="outerHTML">«</button>
+        <button class="nav-btn" title="Previous month" aria-label="Previous month"
+                hx-get="/period/panel?month={{ prev_month }}" hx-target="#period-panel" hx-swap="outerHTML">‹</button>
+      </div>
+
+      <form class="cal-selects" hx-get="/period/panel" hx-trigger="change" hx-target="#period-panel" hx-swap="outerHTML">
+        <select name="m" aria-label="Select month">
+          {% for opt in month_options %}
+          <option value="{{ opt.value }}" {% if opt.selected %}selected{% endif %}>{{ opt.label }}</option>
+          {% endfor %}
+        </select>
+        <select name="year" aria-label="Select year">
+          {% for opt in year_options %}
+          <option value="{{ opt.value }}" {% if opt.selected %}selected{% endif %}>{{ opt.label }}</option>
+          {% endfor %}
+        </select>
+      </form>
+
+      <div class="cal-arrows">
+        <button class="nav-btn" title="Next month" aria-label="Next month"
+                hx-get="/period/panel?month={{ next_month }}" hx-target="#period-panel" hx-swap="outerHTML">›</button>
+        <button class="nav-btn" title="Next year" aria-label="Next year"
+                hx-get="/period/panel?month={{ next_year }}" hx-target="#period-panel" hx-swap="outerHTML">»</button>
+      </div>
+    </div>
+
+    <div class="calendar">
+      <span class="wd">Mon</span><span class="wd">Tue</span><span class="wd">Wed</span><span class="wd">Thu</span>
+      <span class="wd">Fri</span><span class="wd">Sat</span><span class="wd">Sun</span>
+      {% for cell in cells %}
+        {% if let Some(c) = cell %}
+          <button class="{{ c.classes }}"
+                  hx-get="/period/panel?month={{ month }}&day={{ c.date }}"
+                  hx-target="#period-panel" hx-swap="outerHTML">
+            {{ c.day }}
+            {% if !c.dot.is_empty() %}<span class="{{ c.dot }}"></span>{% endif %}
+          </button>
+        {% else %}
+          <span></span>
+        {% endif %}
+      {% endfor %}
+    </div>
+
+    <div class="legend">
+      <span><i class="dot haid"></i> Period</span>
+      <span><i class="dot predicted"></i> Predicted</span>
+      <span><i class="dot missed"></i> Istihadah (&gt;15d)</span>
+    </div>
+  </section>
+
+  <!-- Selected Day Editor -->
+  <section class="card stack-sm">
+    <h2>{{ selected_label }}</h2>
+
+    {% if let Some(sp) = selected_period %}
+      <p class="muted">
+        🩸 Period Day {{ sp.day_number }}
+        {% if sp.is_istihadah %} · <span class="warn-text">⚠️ Istihadah (&gt;15 days)</span>{% endif %}
+      </p>
+      <div class="chips">
+        <button class="chip on"
+                hx-post="/period/{{ sp.id }}/end/{{ selected }}"
+                hx-target="#period-panel"
+                hx-swap="outerHTML">Set as end date</button>
+        <button class="link-danger"
+                hx-post="/period/{{ sp.id }}/delete"
+                hx-target="#period-panel"
+                hx-swap="outerHTML">Delete this period</button>
+      </div>
+      <form class="stack-sm"
+            hx-post="/period/{{ sp.id }}/notes"
+            hx-target="#period-panel"
+            hx-swap="outerHTML">
+        <input type="hidden" name="day" value="{{ selected }}">
+        <div class="form-row">
+          <label>Flow
+            <select name="flow">
+              <option value="">—</option>
+              <option value="Light" {% if sp.flow == "Light" %}selected{% endif %}>Light</option>
+              <option value="Medium" {% if sp.flow == "Medium" %}selected{% endif %}>Medium</option>
+              <option value="Heavy" {% if sp.flow == "Heavy" %}selected{% endif %}>Heavy</option>
+            </select>
+          </label>
+          <label>Mood
+            <select name="mood">
+              <option value="">—</option>
+              <option value="Calm" {% if sp.mood == "Calm" %}selected{% endif %}>Calm</option>
+              <option value="Tired" {% if sp.mood == "Tired" %}selected{% endif %}>Tired</option>
+              <option value="Emotional" {% if sp.mood == "Emotional" %}selected{% endif %}>Emotional</option>
+              <option value="Energetic" {% if sp.mood == "Energetic" %}selected{% endif %}>Energetic</option>
+            </select>
+          </label>
+        </div>
+        <label>Symptoms / notes
+          <input type="text" name="symptoms" value="{{ sp.symptoms }}" placeholder="e.g. cramps, headache, fatigue">
+        </label>
+        <button type="submit" class="btn-primary">Save notes</button>
+      </form>
+    {% else %}
+      <p class="muted">No period logged on this date.</p>
+      <div class="chips">
+        <button class="btn-primary"
+                hx-post="/period/start/{{ selected }}"
+                hx-target="#period-panel"
+                hx-swap="outerHTML">🩸 Log period starting here</button>
+        {% if let Some(oid) = ongoing_id_before_selected %}
+        <button class="chip"
+                hx-post="/period/{{ oid }}/end/{{ selected }}"
+                hx-target="#period-panel"
+                hx-swap="outerHTML">End active period here</button>
+        {% endif %}
+      </div>
+    {% endif %}
+  </section>
 
   {% if let Some(f) = forecast %}
   <section class="card stack-sm">
@@ -90,10 +179,10 @@
   </section>
   {% endif %}
 
-  <section class="card stack-sm">
-    <h2>Log a past period</h2>
-    <p class="muted">Add previous cycles to improve forecast accuracy.</p>
-    <form class="stack-sm"
+  <!-- Optional custom range form -->
+  <details class="card">
+    <summary class="summary-toggle">➕ Add exact start &amp; end range</summary>
+    <form class="stack-sm" style="margin-top:.75rem"
           hx-post="/period/add"
           hx-target="#period-panel"
           hx-swap="outerHTML">
@@ -128,7 +217,7 @@
       </label>
       <button type="submit" class="btn-primary">Add period</button>
     </form>
-  </section>
+  </details>
 
   {% if !history.is_empty() %}
   <section class="card stack-sm">
