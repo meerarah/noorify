@@ -67,6 +67,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/period", get(period::page))
         .route("/period/panel", get(period::panel))
         .route("/period/toggle/{date}", post(period::toggle_day))
+        .route("/period/batch", post(period::save_batch))
         .route("/ai", get(assistant::page))
         .route("/ai/ask", post(assistant::ask))
         .route("/ai/clear", post(assistant::clear))

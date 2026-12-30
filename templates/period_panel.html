@@ -40,8 +40,8 @@
   </section>
   {% endif %}
 
-  <section class="card">
-    <div class="cal-nav">
+  <section id="period-card" class="card stack-sm" data-month="{{ month }}">
+    <div class="cal-nav" style="margin-bottom:0">
       <div class="cal-arrows">
         <button class="nav-btn" title="Previous year" aria-label="Previous year"
                 hx-get="/period/panel?month={{ prev_year }}" hx-target="#period-panel" hx-swap="outerHTML">«</button>
@@ -70,15 +70,22 @@
       </div>
     </div>
 
-    <div class="calendar">
+    <div class="row">
+      <p class="muted" id="per-hint">Tap calendar to select period dates</p>
+      <button type="button" class="chip" id="per-edit-btn" onclick="perEnterSelect()">Select dates</button>
+    </div>
+
+    <div class="calendar" id="per-grid">
       <span class="wd">Mon</span><span class="wd">Tue</span><span class="wd">Wed</span><span class="wd">Thu</span>
       <span class="wd">Fri</span><span class="wd">Sat</span><span class="wd">Sun</span>
       {% for cell in cells %}
         {% if let Some(c) = cell %}
-          <button class="{{ c.classes }}"
-                  hx-post="/period/toggle/{{ c.date }}?month={{ month }}"
-                  hx-target="#period-panel" hx-swap="outerHTML">
-            {{ c.day }}
+          <button type="button"
+                  class="{{ c.classes }} per-day {% if c.logged %}is-picked{% endif %}"
+                  data-date="{{ c.date }}"
+                  onclick="perTapDate(this)">
+            <span class="ram-circle">{% if c.logged %}✓{% endif %}</span>
+            <span>{{ c.day }}</span>
             {% if !c.dot.is_empty() %}<span class="{{ c.dot }}"></span>{% endif %}
           </button>
         {% else %}
@@ -87,8 +94,17 @@
       {% endfor %}
     </div>
 
+    <form id="per-save-bar" class="row ram-save-bar" style="display:none"
+          hx-post="/period/batch"
+          hx-target="#period-panel" hx-swap="outerHTML">
+      <input type="hidden" name="month" value="{{ month }}">
+      <input type="hidden" name="dates" id="per-dates-input" value="">
+      <button type="button" class="chip" onclick="perCancelSelect()">Cancel</button>
+      <button type="submit" class="btn-primary" id="per-save-btn">Save</button>
+    </form>
+
     <div class="legend">
-      <span><i class="dot haid"></i> Period (tap to toggle)</span>
+      <span><i class="dot haid"></i> Period</span>
       <span><i class="dot predicted"></i> Predicted</span>
       <span><i class="dot missed"></i> Istihadah (&gt;15d)</span>
     </div>

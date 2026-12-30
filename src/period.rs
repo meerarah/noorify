@@ -8,7 +8,7 @@ use crate::{
 };
 use askama::Template;
 use axum::{
-    extract::{Path, Query, State},
+    extract::{Form, Path, Query, State},
     http::StatusCode,
     response::{Html, IntoResponse, Response},
 };
@@ -25,6 +25,7 @@ pub struct CalCell {
     date: String,
     classes: String,
     dot: &'static str,
+    logged: bool,
 }
 
 pub struct OptionItem {
@@ -89,6 +90,12 @@ pub struct ViewQuery {
     m: Option<u32>, // 1..=12
 }
 
+#[derive(Deserialize)]
+pub struct BatchPeriodForm {
+    month: String, // "YYYY-MM"
+    dates: String, // comma-separated YYYY-MM-DD
+}
+
 fn resolve_month(q: &ViewQuery) -> NaiveDate {
     let today = Local::now().date_naive();
     if let (Some(y), Some(m)) = (q.year, q.m) {
@@ -143,6 +150,7 @@ async fn build_panel(state: &AppState, month: NaiveDate) -> anyhow::Result<Perio
             date: d.to_string(),
             classes,
             dot,
+            logged: logged.is_some(),
         }));
     }
 
@@ -283,4 +291,20 @@ pub async fn toggle_day(
         date.with_day(1).unwrap()
     };
     Ok(Html(build_panel(&state, month).await?.render()?).into_response())
+}
+
+/// POST /period/batch — save all selected period dates for a month at once.
+pub async fn save_batch(
+    State(state): State<AppState>,
+    Form(f): Form<BatchPeriodForm>,
+) -> Result<Html<String>, AppError> {
+    let month = resolve_month(&ViewQuery { month: Some(f.month), ..Default::default() });
+    let last = (month + Months::new(1)).pred_opt().unwrap();
+    let selected: Vec<NaiveDate> = f
+        .dates
+        .split(',')
+        .filter_map(|s| s.trim().parse::<NaiveDate>().ok())
+        .collect();
+    db::sync_period_month(&state.pool, month, last, &selected).await?;
+    Ok(Html(build_panel(&state, month).await?.render()?))
 }

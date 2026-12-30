@@ -308,11 +308,14 @@ input:focus, select:focus, textarea:focus {
   border: 1.5px solid var(--dusty-rose); background: var(--card);
   align-items: center; justify-content: center; font-size: .72rem; font-weight: 700; color: #fff;
 }
-#ramadan-card.selecting .ram-circle { display: inline-flex; }
-#ramadan-card.selecting .ram-day { background: var(--surface); color: var(--fg); border-color: var(--border); }
-#ramadan-card.selecting .ram-day:hover { background: var(--petal); border-color: var(--climbing); }
-#ramadan-card.selecting .ram-day.is-picked { background: var(--rose-water); border-color: var(--climbing); }
-#ramadan-card.selecting .ram-day.is-picked .ram-circle { background: var(--vintage); border-color: var(--vintage); }
+#ramadan-card.selecting .ram-circle, #period-card.selecting .ram-circle { display: inline-flex; }
+#ramadan-card.selecting .ram-day, #period-card.selecting .per-day {
+  background: var(--surface); color: var(--fg); border-color: var(--border); max-height: none; gap: 2px; padding: .35rem .15rem;
+}
+#period-card.selecting .per-day .dot { display: none; }
+#ramadan-card.selecting .ram-day:hover, #period-card.selecting .per-day:hover { background: var(--petal); border-color: var(--climbing); }
+#ramadan-card.selecting .ram-day.is-picked, #period-card.selecting .per-day.is-picked { background: var(--rose-water); border-color: var(--climbing); }
+#ramadan-card.selecting .ram-day.is-picked .ram-circle, #period-card.selecting .per-day.is-picked .ram-circle { background: var(--vintage); border-color: var(--vintage); }
 
 .ram-save-bar { padding-top: .75rem; border-top: 1px solid var(--border); }
 

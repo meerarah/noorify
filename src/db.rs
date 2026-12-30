@@ -575,6 +575,29 @@ pub async fn mark_period_day(pool: &SqlitePool, date: NaiveDate) -> Result<()> {
     Ok(())
 }
 
+/// Replace all logged period days within `[from, to]` with `selected`.
+pub async fn sync_period_month(
+    pool: &SqlitePool,
+    from: NaiveDate,
+    to: NaiveDate,
+    selected: &[NaiveDate],
+) -> Result<()> {
+    sqlx::query("DELETE FROM period_days WHERE date BETWEEN ? AND ?")
+        .bind(from.to_string())
+        .bind(to.to_string())
+        .execute(pool)
+        .await?;
+    for &d in selected {
+        if d >= from && d <= to {
+            sqlx::query("INSERT OR IGNORE INTO period_days (date) VALUES (?)")
+                .bind(d.to_string())
+                .execute(pool)
+                .await?;
+        }
+    }
+    Ok(())
+}
+
 pub async fn all_periods(pool: &SqlitePool) -> Result<Vec<PeriodRecord>> {
     let days = all_period_days(pool).await?;
     Ok(crate::cycle::group_days(&days))
