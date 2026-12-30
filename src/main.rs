@@ -1,5 +1,7 @@
 mod db;
+mod fasting;
 mod prayer;
+mod puasa;
 mod routes;
 
 use axum::{
@@ -42,11 +44,15 @@ async fn main() -> anyhow::Result<()> {
     let app = Router::new()
         .route("/", get(routes::index))
         .route("/solat/{prayer}", post(routes::toggle))
+        .route("/puasa", get(puasa::page))
+        .route("/puasa/panel", get(puasa::panel))
+        .route("/puasa/day/{date}", post(puasa::update_day))
         .nest_service("/static", ServeDir::new("static"))
         .with_state(state);
 
-    let addr = "127.0.0.1:3000";
-    let listener = tokio::net::TcpListener::bind(addr).await?;
+    let port = std::env::var("PORT").unwrap_or_else(|_| "3000".into());
+    let addr = format!("127.0.0.1:{port}");
+    let listener = tokio::net::TcpListener::bind(&addr).await?;
     println!("✨ Noorify running at http://{addr}");
     axum::serve(listener, app).await?;
     Ok(())

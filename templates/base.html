@@ -13,8 +13,8 @@
     {% block content %}{% endblock %}
   </main>
   <nav class="bottom-nav">
-    <a href="/" class="active"><span>🕌</span>Solat</a>
-    <a href="#" class="soon"><span>🌙</span>Puasa</a>
+    <a href="/" {% if nav == "solat" %}class="active"{% endif %}><span>🕌</span>Solat</a>
+    <a href="/puasa" {% if nav == "puasa" %}class="active"{% endif %}><span>🌙</span>Puasa</a>
   </nav>
   <script src="/static/app.js" defer></script>
 </body>

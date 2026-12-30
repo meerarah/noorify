@@ -53,6 +53,7 @@ pub struct SolatList {
 #[derive(Template)]
 #[template(path = "index.html")]
 pub struct IndexPage {
+    nav: &'static str,
     date_label: String,
     next_label: String,
     next_at_ms: i64,
@@ -128,6 +129,7 @@ pub async fn index(State(state): State<AppState>) -> Result<Html<String>, AppErr
     };
 
     let page = IndexPage {
+        nav: "solat",
         date_label: now.format("%A, %-d %b").to_string(),
         next_label,
         next_at_ms,

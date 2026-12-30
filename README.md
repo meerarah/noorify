@@ -32,8 +32,10 @@ cargo test   # run unit tests
 ```
 src/
   main.rs     # server setup, routes, shared state
-  routes.rs   # HTTP handlers
+  routes.rs   # Solat HTTP handlers
+  puasa.rs    # Puasa & qada' HTTP handlers
   prayer.rs   # prayer times + next-prayer logic (unit tested)
+  fasting.rs  # puasa & qada' rules (unit tested)
   db.rs       # SQLite queries
 templates/    # Askama HTML templates
 static/       # CSS + small JS (countdown)
@@ -41,7 +43,7 @@ static/       # CSS + small JS (countdown)
 
 ## Roadmap
 - [x] Solat dashboard: prayer times, countdown, daily tracking (htmx)
-- [ ] Puasa & qada' tracker
+- [x] Puasa & qada' tracker: calendar, auto qada' from missed/haid Ramadan days
 - [ ] Period tracker + cycle forecasting
 - [ ] User accounts
 - [ ] AI assistant with citations (RAG)
